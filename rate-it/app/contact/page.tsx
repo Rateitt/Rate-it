@@ -21,6 +21,7 @@ export default function ContactPage() {
     setSuccess("");
 
     try {
+      // First save the enquiry in Supabase.
       const { error: submitError } = await supabase
         .from("contact_messages")
         .insert([
@@ -36,17 +37,41 @@ export default function ContactPage() {
         throw submitError;
       }
 
-      setSuccess(
-        "Thank you for contacting Rate-It. Your message has been received."
-      );
+      // Then send an email notification to Rate-It Support.
+      const emailResponse = await fetch("/api/contact", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          subject: subject.trim(),
+          message: message.trim(),
+        }),
+      });
+
+      const emailResult = await emailResponse.json();
 
       setFullName("");
       setEmail("");
       setSubject("");
       setMessage("");
-    } catch {
+
+      if (!emailResponse.ok) {
+        setSuccess(
+          "Your message was saved successfully, but the email notification could not be sent. Our team can still access your message in the system."
+        );
+      } else {
+        setSuccess(
+          "Thank you for contacting Rate-It. Your message has been received and sent to our support team."
+        );
+      }
+    } catch (err) {
+      console.error("Contact form error:", err);
+
       setError(
-        "We could not send your message. Please try again."
+        "We could not submit your message. Please check your details and try again."
       );
     } finally {
       setLoading(false);
@@ -154,10 +179,7 @@ export default function ContactPage() {
           }}
         >
           <div style={{ marginBottom: "20px" }}>
-            <label
-              htmlFor="fullName"
-              style={labelStyle}
-            >
+            <label htmlFor="fullName" style={labelStyle}>
               Full Name
             </label>
 
