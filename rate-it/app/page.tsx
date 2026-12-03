@@ -4,10 +4,16 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+const supabaseKey =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+const supabase =
+  supabaseUrl && supabaseKey
+    ? createClient(supabaseUrl, supabaseKey)
+    : null;
 
 type AdvertisingCampaign = {
   id: string;
@@ -227,6 +233,13 @@ export default function HomePage() {
     let mounted = true;
 
     async function loadAdvertisingCampaigns() {
+      if (!supabase) {
+        console.error(
+          "Supabase configuration is missing. Advertising campaigns cannot be loaded."
+        );
+        return;
+      }
+
       const now = new Date();
 
       const { data, error } = await supabase
@@ -250,10 +263,7 @@ export default function HomePage() {
           ? new Date(campaign.ends_at)
           : null;
 
-        return (
-          (!starts || starts <= now) &&
-          (!ends || ends >= now)
-        );
+        return (!starts || starts <= now) && (!ends || ends >= now);
       });
 
       if (mounted) {
@@ -289,6 +299,8 @@ export default function HomePage() {
     ) {
       return imagePath;
     }
+
+    if (!supabase) return "";
 
     const { data } = supabase.storage
       .from("advertising")
