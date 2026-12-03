@@ -1,0 +1,493 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
+);
+
+type Campaign = {
+  id: string;
+  campaign_name: string;
+  category: string;
+  headline: string | null;
+  description: string | null;
+  image_url: string | null;
+  destination_url: string | null;
+  price: number;
+  currency: string;
+  payment_status: string;
+  status: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  impressions: number;
+  clicks: number;
+  advertisers?: {
+    organization_name: string;
+  };
+};
+
+export default function AdvertisingAdminPage() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+
+  const [organization, setOrganization] = useState("");
+  const [contactName, setContactName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+
+  const [campaignName, setCampaignName] = useState("");
+  const [category, setCategory] = useState("Tourism Board");
+  const [headline, setHeadline] = useState("");
+  const [description, setDescription] = useState("");
+  const [destinationUrl, setDestinationUrl] = useState("");
+  const [price, setPrice] = useState("0");
+  const [currency, setCurrency] = useState("USD");
+  const [startsAt, setStartsAt] = useState("");
+  const [endsAt, setEndsAt] = useState("");
+  const [image, setImage] = useState<File | null>(null);
+
+  useEffect(() => {
+    async function checkAdminAndLoad() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user || user.app_metadata?.role !== "admin") {
+        window.location.replace("/admin/login");
+        return;
+      }
+
+      await loadCampaigns();
+      setLoading(false);
+    }
+
+    checkAdminAndLoad();
+  }, []);
+
+  async function loadCampaigns() {
+    const { data, error } = await supabase
+      .from("advertising_campaigns")
+      .select("*, advertisers(organization_name)")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setMessage("Could not load campaigns: " + error.message);
+      return;
+    }
+
+    setCampaigns((data || []) as Campaign[]);
+  }
+
+  async function createCampaign(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setMessage("");
+
+    try {
+      if (!organization.trim() || !email.trim() || !campaignName.trim()) {
+        throw new Error("Please complete the organisation, email and campaign name.");
+      }
+
+      if (startsAt && endsAt && new Date(endsAt) <= new Date(startsAt)) {
+        throw new Error("The campaign end date must be after its start date.");
+      }
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user || user.app_metadata?.role !== "admin") {
+        throw new Error("Administrator access is required.");
+      }
+
+      const { data: advertiser, error: advertiserError } = await supabase
+        .from("advertisers")
+        .insert({
+          organization_name: organization.trim(),
+          contact_name: contactName.trim() || null,
+          email: email.trim(),
+          phone: phone.trim() || null,
+        })
+        .select("id")
+        .single();
+
+      if (advertiserError) throw advertiserError;
+
+      let imagePath: string | null = null;
+
+      if (image) {
+        const safeName = image.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+        const filePath = `${crypto.randomUUID()}-${safeName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from("advertising")
+          .upload(filePath, image, {
+            upsert: false,
+            contentType: image.type,
+          });
+
+        if (uploadError) throw uploadError;
+        imagePath = filePath;
+      }
+
+      const { error: campaignError } = await supabase
+        .from("advertising_campaigns")
+        .insert({
+          advertiser_id: advertiser.id,
+          campaign_name: campaignName.trim(),
+          category,
+          headline: headline.trim() || null,
+          description: description.trim() || null,
+          image_url: imagePath,
+          destination_url: destinationUrl.trim() || null,
+          price: Number(price) || 0,
+          currency,
+          payment_status: "pending",
+          status: "pending",
+          starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+          ends_at: endsAt ? new Date(endsAt).toISOString() : null,
+        });
+
+      if (campaignError) throw campaignError;
+
+      setMessage("Campaign created successfully. It is awaiting approval and payment.");
+
+      setOrganization("");
+      setContactName("");
+      setEmail("");
+      setPhone("");
+      setCampaignName("");
+      setCategory("Tourism Board");
+      setHeadline("");
+      setDescription("");
+      setDestinationUrl("");
+      setPrice("0");
+      setStartsAt("");
+      setEndsAt("");
+      setImage(null);
+
+      await loadCampaigns();
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Something went wrong."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function updateCampaign(
+    id: string,
+    field: "status" | "payment_status",
+    value: string
+  ) {
+    setMessage("");
+
+    const { error } = await supabase
+      .from("advertising_campaigns")
+      .update({ [field]: value, updated_at: new Date().toISOString() })
+      .eq("id", id);
+
+    if (error) {
+      setMessage("Update failed: " + error.message);
+      return;
+    }
+
+    setMessage("Campaign updated successfully.");
+    await loadCampaigns();
+  }
+
+  if (loading) {
+    return (
+      <main className="min-h-screen flex items-center justify-center">
+        Loading advertising management...
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-gray-100 text-gray-900">
+      <header className="bg-gray-950 text-white px-6 py-6">
+        <div className="max-w-7xl mx-auto">
+          <a href="/admin/dashboard" className="text-blue-300">
+            ← Back to Admin Dashboard
+          </a>
+          <h1 className="text-3xl font-bold mt-3">
+            Rate-It Advertising Partners
+          </h1>
+          <p className="text-gray-300 mt-2">
+            Manage paid advertising campaigns and advertisers.
+          </p>
+        </div>
+      </header>
+
+      <section className="max-w-7xl mx-auto px-5 py-10">
+        {message && (
+          <div className="bg-blue-100 text-blue-900 p-4 rounded-lg mb-6">
+            {message}
+          </div>
+        )}
+
+        <div className="bg-white rounded-xl shadow-sm border p-6 mb-10">
+          <h2 className="text-2xl font-bold mb-2">Create Advertising Campaign</h2>
+          <p className="text-gray-600 mb-6">
+            Register the advertiser and enter the details of their advert.
+          </p>
+
+          <form onSubmit={createCampaign} className="space-y-5">
+            <h3 className="font-bold text-lg">Advertiser Details</h3>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <input
+                required
+                value={organization}
+                onChange={(e) => setOrganization(e.target.value)}
+                placeholder="Organisation or business name"
+                className="border rounded-lg p-3 w-full"
+              />
+              <input
+                value={contactName}
+                onChange={(e) => setContactName(e.target.value)}
+                placeholder="Contact person's name"
+                className="border rounded-lg p-3 w-full"
+              />
+              <input
+                required
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Advertiser email"
+                className="border rounded-lg p-3 w-full"
+              />
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Phone number"
+                className="border rounded-lg p-3 w-full"
+              />
+            </div>
+
+            <hr />
+
+            <h3 className="font-bold text-lg">Campaign Details</h3>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <input
+                required
+                value={campaignName}
+                onChange={(e) => setCampaignName(e.target.value)}
+                placeholder="Campaign name"
+                className="border rounded-lg p-3 w-full"
+              />
+
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="border rounded-lg p-3 w-full"
+              >
+                <option>Tourism Board</option>
+                <option>Airline</option>
+                <option>Hotel or Resort</option>
+                <option>Tour Operator</option>
+                <option>Car Rental</option>
+                <option>Travel Agency</option>
+                <option>Other</option>
+              </select>
+
+              <input
+                value={headline}
+                onChange={(e) => setHeadline(e.target.value)}
+                placeholder="Advert headline"
+                className="border rounded-lg p-3 w-full"
+              />
+
+              <input
+                value={destinationUrl}
+                onChange={(e) => setDestinationUrl(e.target.value)}
+                placeholder="Website link for the advert (https://...)"
+                type="url"
+                className="border rounded-lg p-3 w-full"
+              />
+            </div>
+
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Advert description"
+              rows={3}
+              className="border rounded-lg p-3 w-full"
+            />
+
+            <div>
+              <label className="block font-medium mb-2">
+                Upload advert image
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setImage(e.target.files?.[0] || null)}
+                className="border rounded-lg p-3 w-full"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder="Campaign price"
+                className="border rounded-lg p-3 w-full"
+              />
+
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="border rounded-lg p-3 w-full"
+              >
+                <option value="USD">USD</option>
+                <option value="UGX">UGX</option>
+                <option value="KES">KES</option>
+                <option value="TZS">TZS</option>
+                <option value="RWF">RWF</option>
+              </select>
+
+              <div className="text-sm text-gray-500 flex items-center">
+                New campaigns start as pending and unpaid.
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  Campaign start
+                </label>
+                <input
+                  type="datetime-local"
+                  value={startsAt}
+                  onChange={(e) => setStartsAt(e.target.value)}
+                  className="border rounded-lg p-3 w-full"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  Campaign end
+                </label>
+                <input
+                  type="datetime-local"
+                  value={endsAt}
+                  onChange={(e) => setEndsAt(e.target.value)}
+                  className="border rounded-lg p-3 w-full"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="bg-blue-700 hover:bg-blue-800 text-white rounded-lg px-6 py-3 font-semibold disabled:opacity-50"
+            >
+              {saving ? "Creating campaign..." : "Create Campaign"}
+            </button>
+          </form>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border p-6">
+          <h2 className="text-2xl font-bold mb-5">Advertising Campaigns</h2>
+
+          {campaigns.length === 0 ? (
+            <p className="text-gray-600">
+              No advertising campaigns have been created yet.
+            </p>
+          ) : (
+            <div className="space-y-5">
+              {campaigns.map((campaign) => (
+                <div
+                  key={campaign.id}
+                  className="border rounded-xl p-5"
+                >
+                  <div className="flex flex-wrap justify-between gap-4">
+                    <div>
+                      <h3 className="font-bold text-lg">
+                        {campaign.campaign_name}
+                      </h3>
+                      <p className="text-gray-600">
+                        {campaign.advertisers?.organization_name || "Advertiser"}
+                        {" · "}
+                        {campaign.category}
+                      </p>
+                      <p className="text-sm text-gray-500 mt-1">
+                        {campaign.headline || "No headline"}
+                      </p>
+                      <p className="text-sm mt-2">
+                        {campaign.currency} {Number(campaign.price).toLocaleString()}
+                      </p>
+                      <p className="text-sm text-gray-500 mt-1">
+                        Impressions: {campaign.impressions} · Clicks: {campaign.clicks}
+                      </p>
+                      <p className="text-sm text-gray-500 mt-1">
+                        Starts: {campaign.starts_at ? new Date(campaign.starts_at).toLocaleString() : "Not set"}
+                        {" · "}
+                        Ends: {campaign.ends_at ? new Date(campaign.ends_at).toLocaleString() : "Not set"}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col gap-3 min-w-48">
+                      <label className="text-sm font-medium">
+                        Campaign status
+                        <select
+                          value={campaign.status}
+                          onChange={(e) =>
+                            updateCampaign(campaign.id, "status", e.target.value)
+                          }
+                          className="border rounded-lg p-2 w-full mt-1"
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="approved">Approved</option>
+                          <option value="active">Active</option>
+                          <option value="paused">Paused</option>
+                          <option value="completed">Completed</option>
+                          <option value="rejected">Rejected</option>
+                        </select>
+                      </label>
+
+                      <label className="text-sm font-medium">
+                        Payment status
+                        <select
+                          value={campaign.payment_status}
+                          onChange={(e) =>
+                            updateCampaign(campaign.id, "payment_status", e.target.value)
+                          }
+                          className="border rounded-lg p-2 w-full mt-1"
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="paid">Paid</option>
+                          <option value="failed">Failed</option>
+                          <option value="refunded">Refunded</option>
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button
+            onClick={loadCampaigns}
+            className="mt-6 border rounded-lg px-5 py-3 font-semibold"
+          >
+            Refresh Campaigns
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}

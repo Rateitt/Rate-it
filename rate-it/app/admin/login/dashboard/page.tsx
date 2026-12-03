@@ -61,6 +61,12 @@ const managementLinks = [
     description: "Open the hotel booking marketplace.",
     href: "/hotels",
   },
+  {
+    title: "Rate-It Advertising Partners",
+    description:
+      "Create and manage paid advertising campaigns, advertisers, campaign dates and performance.",
+    href: "/admin/dashboard/advertising",
+  },
 ];
 
 export default function AdminDashboardPage() {
@@ -235,7 +241,7 @@ export default function AdminDashboardPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {managementLinks.map((item) => (
             <Link
-              key={item.href}
+              key={item.title}
               href={item.href}
               className="block bg-white border rounded-xl p-6 shadow-sm hover:shadow-md transition"
             >
