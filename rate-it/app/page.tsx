@@ -2,6 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createClient } from "@supabase/supabase-js";
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
+
+type AdvertisingCampaign = {
+  id: string;
+  category: string | null;
+  headline: string;
+  description: string | null;
+  image_url: string | null;
+  destination_url: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+};
 
 const countries = [
   {
@@ -194,6 +211,8 @@ const heroSlides = [
 export default function HomePage() {
   const router = useRouter();
   const [activeSlide, setActiveSlide] = useState(0);
+  const [campaigns, setCampaigns] = useState<AdvertisingCampaign[]>([]);
+  const [activeAd, setActiveAd] = useState(0);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -202,6 +221,81 @@ export default function HomePage() {
 
     return () => clearInterval(timer);
   }, []);
+
+  // Load paid and active advertising campaigns from Supabase.
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadAdvertisingCampaigns() {
+      const now = new Date();
+
+      const { data, error } = await supabase
+        .from("advertising_campaigns")
+        .select(
+          "id, category, headline, description, image_url, destination_url, starts_at, ends_at"
+        )
+        .eq("status", "active")
+        .eq("payment_status", "paid");
+
+      if (error) {
+        console.error("Could not load advertising campaigns:", error.message);
+        return;
+      }
+
+      const currentlyRunning = (data || []).filter((campaign) => {
+        const starts = campaign.starts_at
+          ? new Date(campaign.starts_at)
+          : null;
+        const ends = campaign.ends_at
+          ? new Date(campaign.ends_at)
+          : null;
+
+        return (
+          (!starts || starts <= now) &&
+          (!ends || ends >= now)
+        );
+      });
+
+      if (mounted) {
+        setCampaigns(currentlyRunning);
+        setActiveAd(0);
+      }
+    }
+
+    loadAdvertisingCampaigns();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Rotate advertising campaigns automatically.
+  useEffect(() => {
+    if (campaigns.length <= 1) return;
+
+    const timer = setInterval(() => {
+      setActiveAd((current) => (current + 1) % campaigns.length);
+    }, 7000);
+
+    return () => clearInterval(timer);
+  }, [campaigns.length]);
+
+  function getAdvertisingImage(imagePath: string | null) {
+    if (!imagePath) return "";
+
+    if (
+      imagePath.startsWith("https://") ||
+      imagePath.startsWith("http://")
+    ) {
+      return imagePath;
+    }
+
+    const { data } = supabase.storage
+      .from("advertising")
+      .getPublicUrl(imagePath);
+
+    return data.publicUrl;
+  }
 
   return (
     <main
@@ -538,6 +632,160 @@ export default function HomePage() {
           </p>
         </div>
       </section>
+
+      {/* RATE-IT ADVERTISING PARTNERS */}
+      {campaigns.length > 0 && (
+        <section
+          style={{
+            padding: "55px 24px",
+            background: "#f8fafc",
+            borderBottom: "1px solid #e5e7eb",
+          }}
+        >
+          <div style={{ maxWidth: "1200px", margin: "0 auto" }}>
+            <p style={eyebrowStyle}>Sponsored advertising</p>
+
+            <h2 style={headingStyle}>Rate-It Advertising Partners</h2>
+
+            <p style={{ ...paragraphStyle, marginBottom: "28px" }}>
+              Discover special offers, destinations and services from our
+              advertising partners.
+            </p>
+
+            {campaigns[activeAd] && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                  gap: "28px",
+                  alignItems: "center",
+                  background: "#ffffff",
+                  border: "1px solid #e5e7eb",
+                  borderRadius: "16px",
+                  overflow: "hidden",
+                  boxShadow: "0 8px 25px rgba(0,0,0,0.07)",
+                }}
+              >
+                {campaigns[activeAd].image_url && (
+                  <div
+                    style={{
+                      minHeight: "280px",
+                      height: "100%",
+                      background: "#e5e7eb",
+                    }}
+                  >
+                    <img
+                      src={getAdvertisingImage(
+                        campaigns[activeAd].image_url
+                      )}
+                      alt={campaigns[activeAd].headline}
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        minHeight: "280px",
+                        objectFit: "cover",
+                        display: "block",
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div style={{ padding: "30px" }}>
+                  <span
+                    style={{
+                      display: "inline-block",
+                      background: "#eff6ff",
+                      color: "#1d4ed8",
+                      padding: "7px 12px",
+                      borderRadius: "20px",
+                      fontSize: "12px",
+                      fontWeight: "800",
+                      textTransform: "uppercase",
+                      marginBottom: "15px",
+                    }}
+                  >
+                    {campaigns[activeAd].category || "Featured partner"}
+                  </span>
+
+                  <h3
+                    style={{
+                      color: "#111827",
+                      fontSize: "clamp(23px, 3vw, 32px)",
+                      lineHeight: "1.3",
+                      margin: "0 0 14px",
+                    }}
+                  >
+                    {campaigns[activeAd].headline}
+                  </h3>
+
+                  {campaigns[activeAd].description && (
+                    <p
+                      style={{
+                        color: "#6b7280",
+                        lineHeight: "1.7",
+                        fontSize: "16px",
+                        margin: "0 0 22px",
+                      }}
+                    >
+                      {campaigns[activeAd].description}
+                    </p>
+                  )}
+
+                  {campaigns[activeAd].destination_url && (
+                    <a
+                      href={campaigns[activeAd].destination_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: "inline-block",
+                        background: "#111827",
+                        color: "#ffffff",
+                        textDecoration: "none",
+                        padding: "13px 22px",
+                        borderRadius: "8px",
+                        fontWeight: "700",
+                      }}
+                    >
+                      Discover more →
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {campaigns.length > 1 && (
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "center",
+                  gap: "8px",
+                  marginTop: "22px",
+                }}
+              >
+                {campaigns.map((campaign, index) => (
+                  <button
+                    key={campaign.id}
+                    type="button"
+                    aria-label={`Show advertisement ${index + 1}`}
+                    aria-pressed={activeAd === index}
+                    onClick={() => setActiveAd(index)}
+                    style={{
+                      width: activeAd === index ? "25px" : "9px",
+                      height: "9px",
+                      border: "none",
+                      borderRadius: "20px",
+                      padding: 0,
+                      cursor: "pointer",
+                      background:
+                        activeAd === index ? "#2563eb" : "#cbd5e1",
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* MARKETPLACE SERVICES */}
       <section style={sectionStyle}>
