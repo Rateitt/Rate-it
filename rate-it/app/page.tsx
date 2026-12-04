@@ -21,6 +21,7 @@ type AdvertisingCampaign = {
   headline: string;
   description: string | null;
   image_url: string | null;
+  image_urls: string[] | null;
   destination_url: string | null;
   starts_at: string | null;
   ends_at: string | null;
@@ -56,28 +57,32 @@ const countries = [
 const services = [
   {
     title: "Hotels",
-    description: "Discover hotels, compare rooms and prices, and book your next stay.",
+    description:
+      "Discover hotels, compare rooms and prices, and book your next stay.",
     icon: "🏨",
     path: "/hotels",
     action: "Explore hotels",
   },
   {
     title: "Property Rentals",
-    description: "Find holiday homes, apartments, villas and private accommodation.",
+    description:
+      "Find holiday homes, apartments, villas and private accommodation.",
     icon: "🏡",
     path: "/properties",
     action: "Explore properties",
   },
   {
     title: "Car Rentals",
-    description: "Find vehicles for business trips, holidays and everyday travel.",
+    description:
+      "Find vehicles for business trips, holidays and everyday travel.",
     icon: "🚗",
     path: "/cars",
     action: "Explore cars",
   },
   {
     title: "Airport Transfers",
-    description: "Arrange convenient airport pickups and transfers.",
+    description:
+      "Arrange convenient airport pickups and transfers.",
     icon: "✈️",
     path: "/transfers",
     action: "Book a transfer",
@@ -113,102 +118,122 @@ const providerOptions = [
 
 const heroSlides = [
   {
-    image: "https://images.unsplash.com/photo-1516426122078-c23e76319801?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1516426122078-c23e76319801?w=2000&q=85",
     location: "Explore Uganda",
     category: "Uganda 🇺🇬",
   },
   {
-    image: "https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=2000&q=85",
     location: "Discover Uganda's beautiful landscapes",
     category: "Uganda 🇺🇬",
   },
   {
-    image: "https://images.unsplash.com/photo-1516026672322-bc52d61a55d5?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1516026672322-bc52d61a55d5?w=2000&q=85",
     location: "Experience unforgettable African adventures",
     category: "Uganda 🇺🇬",
   },
   {
-    image: "https://images.unsplash.com/photo-1472396961693-142e6e269027?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1472396961693-142e6e269027?w=2000&q=85",
     location: "Find your next Ugandan destination",
     category: "Uganda 🇺🇬",
   },
   {
-    image: "https://images.unsplash.com/photo-1516026672322-bc52d61a55d5?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1516026672322-bc52d61a55d5?w=2000&q=85",
     location: "Discover beautiful Kenya",
     category: "Kenya 🇰🇪",
   },
   {
-    image: "https://images.unsplash.com/photo-1534177616072-ef7dc120449d?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1534177616072-ef7dc120449d?w=2000&q=85",
     location: "Experience the African safari",
     category: "Kenya 🇰🇪",
   },
   {
-    image: "https://images.unsplash.com/photo-1516426122078-c23e76319801?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1516426122078-c23e76319801?w=2000&q=85",
     location: "Explore Kenya's natural beauty",
     category: "Kenya 🇰🇪",
   },
   {
-    image: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=2000&q=85",
     location: "Plan your next Kenyan escape",
     category: "Kenya 🇰🇪",
   },
   {
-    image: "https://images.unsplash.com/photo-1519046904884-53103b34b206?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1519046904884-53103b34b206?w=2000&q=85",
     location: "Discover Zanzibar's tropical beaches",
     category: "Tanzania 🇹🇿",
   },
   {
-    image: "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=2000&q=85",
     location: "Experience Tanzania's beautiful coastline",
     category: "Tanzania 🇹🇿",
   },
   {
-    image: "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=2000&q=85",
     location: "Explore unforgettable destinations",
     category: "Tanzania 🇹🇿",
   },
   {
-    image: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=2000&q=85",
     location: "Discover Tanzania's natural beauty",
     category: "Tanzania 🇹🇿",
   },
   {
-    image: "https://images.unsplash.com/photo-1445019980597-93fa8acb246c?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1445019980597-93fa8acb246c?w=2000&q=85",
     location: "Discover beautiful Rwanda",
     category: "Rwanda 🇷🇼",
   },
   {
-    image: "https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=2000&q=85",
     location: "Explore Rwanda's stunning landscapes",
     category: "Rwanda 🇷🇼",
   },
   {
-    image: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=2000&q=85",
     location: "Experience memorable adventures",
     category: "Rwanda 🇷🇼",
   },
   {
-    image: "https://images.unsplash.com/photo-1473448912268-2022ce9509d8?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1473448912268-2022ce9509d8?w=2000&q=85",
     location: "Plan your Rwanda getaway",
     category: "Rwanda 🇷🇼",
   },
   {
-    image: "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=2000&q=85",
     location: "Find hotels and compare prices",
     category: "Hotels 🏨",
   },
   {
-    image: "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=2000&q=85",
     location: "Find your perfect holiday home",
     category: "Property Rentals 🏡",
   },
   {
-    image: "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=2000&q=85",
     location: "Find a vehicle for your journey",
     category: "Car Rentals 🚗",
   },
   {
-    image: "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=2000&q=85",
+    image:
+      "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=2000&q=85",
     location: "Arrange convenient airport transfers",
     category: "Airport Transfers ✈️",
   },
@@ -216,9 +241,11 @@ const heroSlides = [
 
 export default function HomePage() {
   const router = useRouter();
+
   const [activeSlide, setActiveSlide] = useState(0);
   const [campaigns, setCampaigns] = useState<AdvertisingCampaign[]>([]);
   const [activeAd, setActiveAd] = useState(0);
+  const [activePhoto, setActivePhoto] = useState(0);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -245,13 +272,16 @@ export default function HomePage() {
       const { data, error } = await supabase
         .from("advertising_campaigns")
         .select(
-          "id, category, headline, description, image_url, destination_url, starts_at, ends_at"
+          "id, category, headline, description, image_url, image_urls, destination_url, starts_at, ends_at"
         )
         .eq("status", "active")
         .eq("payment_status", "paid");
 
       if (error) {
-        console.error("Could not load advertising campaigns:", error.message);
+        console.error(
+          "Could not load advertising campaigns:",
+          error.message
+        );
         return;
       }
 
@@ -259,6 +289,7 @@ export default function HomePage() {
         const starts = campaign.starts_at
           ? new Date(campaign.starts_at)
           : null;
+
         const ends = campaign.ends_at
           ? new Date(campaign.ends_at)
           : null;
@@ -267,8 +298,9 @@ export default function HomePage() {
       });
 
       if (mounted) {
-        setCampaigns(currentlyRunning);
+        setCampaigns(currentlyRunning as AdvertisingCampaign[]);
         setActiveAd(0);
+        setActivePhoto(0);
       }
     }
 
@@ -289,6 +321,40 @@ export default function HomePage() {
 
     return () => clearInterval(timer);
   }, [campaigns.length]);
+
+  // Reset the selected photo when the advertising campaign changes.
+  useEffect(() => {
+    setActivePhoto(0);
+  }, [activeAd]);
+
+  // Rotate through the photos belonging to the current campaign.
+  const activeCampaign = campaigns[activeAd];
+
+  const activeAdImages = activeCampaign
+    ? [
+        ...new Set(
+          [
+            ...(Array.isArray(activeCampaign.image_urls)
+              ? activeCampaign.image_urls
+              : []),
+            activeCampaign.image_url,
+          ].filter(
+            (image): image is string =>
+              typeof image === "string" && image.trim().length > 0
+          )
+        ),
+      ].slice(0, 5)
+    : [];
+
+  useEffect(() => {
+    if (activeAdImages.length <= 1) return;
+
+    const timer = setInterval(() => {
+      setActivePhoto((current) => (current + 1) % activeAdImages.length);
+    }, 4000);
+
+    return () => clearInterval(timer);
+  }, [activeAd, activeAdImages.length]);
 
   function getAdvertisingImage(imagePath: string | null) {
     if (!imagePath) return "";
@@ -514,7 +580,8 @@ export default function HomePage() {
                 margin: "0 0 10px",
               }}
             >
-              List your hotel, property, rental car or airport transfer for FREE!
+              List your hotel, property, rental car or airport transfer for
+              FREE!
             </h2>
 
             <p
@@ -664,7 +731,7 @@ export default function HomePage() {
               advertising partners.
             </p>
 
-            {campaigns[activeAd] && (
+            {activeCampaign && (
               <div
                 style={{
                   display: "grid",
@@ -678,30 +745,105 @@ export default function HomePage() {
                   boxShadow: "0 8px 25px rgba(0,0,0,0.07)",
                 }}
               >
-                {campaigns[activeAd].image_url && (
-                  <div
-                    style={{
-                      minHeight: "280px",
-                      height: "100%",
-                      background: "#e5e7eb",
-                    }}
-                  >
-                    <img
-                      src={getAdvertisingImage(
-                        campaigns[activeAd].image_url
-                      )}
-                      alt={campaigns[activeAd].headline}
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        minHeight: "280px",
-                        objectFit: "cover",
-                        display: "block",
-                      }}
-                    />
-                  </div>
-                )}
+                {/* ADVERTISING PHOTO GALLERY */}
+                <div
+                  style={{
+                    minWidth: 0,
+                    padding: "15px",
+                    background: "#f1f5f9",
+                  }}
+                >
+                  {activeAdImages.length > 0 && (
+                    <>
+                      <div
+                        style={{
+                          height: "320px",
+                          width: "100%",
+                          background: "#e5e7eb",
+                          borderRadius: "12px",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <img
+                          src={getAdvertisingImage(
+                            activeAdImages[
+                              Math.min(activePhoto, activeAdImages.length - 1)
+                            ]
+                          )}
+                          alt={`${activeCampaign.headline} - photo ${
+                            activePhoto + 1
+                          }`}
+                          style={{
+                            width: "100%",
+                            height: "100%",
+                            objectFit: "cover",
+                            display: "block",
+                          }}
+                        />
+                      </div>
 
+                      {activeAdImages.length > 1 && (
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns:
+                              "repeat(auto-fit, minmax(55px, 1fr))",
+                            gap: "9px",
+                            marginTop: "12px",
+                          }}
+                        >
+                          {activeAdImages.map((image, index) => (
+                            <button
+                              key={`${activeCampaign.id}-photo-${index}`}
+                              type="button"
+                              onClick={() => setActivePhoto(index)}
+                              aria-label={`View advertising photo ${index + 1}`}
+                              aria-pressed={activePhoto === index}
+                              style={{
+                                height: "65px",
+                                padding: 0,
+                                border:
+                                  activePhoto === index
+                                    ? "3px solid #2563eb"
+                                    : "2px solid transparent",
+                                borderRadius: "8px",
+                                overflow: "hidden",
+                                cursor: "pointer",
+                                background: "#e5e7eb",
+                              }}
+                            >
+                              <img
+                                src={getAdvertisingImage(image)}
+                                alt={`${activeCampaign.headline} thumbnail ${
+                                  index + 1
+                                }`}
+                                style={{
+                                  width: "100%",
+                                  height: "100%",
+                                  objectFit: "cover",
+                                  display: "block",
+                                }}
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <p
+                        style={{
+                          fontSize: "12px",
+                          color: "#64748b",
+                          textAlign: "center",
+                          margin: "10px 0 0",
+                        }}
+                      >
+                        Photo {activePhoto + 1} of {activeAdImages.length}
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                {/* ADVERTISING DETAILS */}
                 <div style={{ padding: "30px" }}>
                   <span
                     style={{
@@ -716,7 +858,7 @@ export default function HomePage() {
                       marginBottom: "15px",
                     }}
                   >
-                    {campaigns[activeAd].category || "Featured partner"}
+                    {activeCampaign.category || "Featured partner"}
                   </span>
 
                   <h3
@@ -727,10 +869,10 @@ export default function HomePage() {
                       margin: "0 0 14px",
                     }}
                   >
-                    {campaigns[activeAd].headline}
+                    {activeCampaign.headline}
                   </h3>
 
-                  {campaigns[activeAd].description && (
+                  {activeCampaign.description && (
                     <p
                       style={{
                         color: "#6b7280",
@@ -739,13 +881,13 @@ export default function HomePage() {
                         margin: "0 0 22px",
                       }}
                     >
-                      {campaigns[activeAd].description}
+                      {activeCampaign.description}
                     </p>
                   )}
 
-                  {campaigns[activeAd].destination_url && (
+                  {activeCampaign.destination_url && (
                     <a
-                      href={campaigns[activeAd].destination_url}
+                      href={activeCampaign.destination_url}
                       target="_blank"
                       rel="noopener noreferrer"
                       style={{
@@ -765,6 +907,7 @@ export default function HomePage() {
               </div>
             )}
 
+            {/* CAMPAIGN NAVIGATION */}
             {campaigns.length > 1 && (
               <div
                 style={{
@@ -817,19 +960,45 @@ export default function HomePage() {
               onClick={() => router.push(service.path)}
               style={serviceCard}
             >
-              <span style={{ fontSize: "42px", display: "block", marginBottom: "18px" }}>
+              <span
+                style={{
+                  fontSize: "42px",
+                  display: "block",
+                  marginBottom: "18px",
+                }}
+              >
                 {service.icon}
               </span>
 
-              <h3 style={{ fontSize: "22px", color: "#111827", margin: "0 0 12px" }}>
+              <h3
+                style={{
+                  fontSize: "22px",
+                  color: "#111827",
+                  margin: "0 0 12px",
+                }}
+              >
                 {service.title}
               </h3>
 
-              <p style={{ color: "#6b7280", lineHeight: "1.7", minHeight: "75px", margin: 0 }}>
+              <p
+                style={{
+                  color: "#6b7280",
+                  lineHeight: "1.7",
+                  minHeight: "75px",
+                  margin: 0,
+                }}
+              >
                 {service.description}
               </p>
 
-              <span style={{ display: "inline-block", marginTop: "22px", color: "#2563eb", fontWeight: "700" }}>
+              <span
+                style={{
+                  display: "inline-block",
+                  marginTop: "22px",
+                  color: "#2563eb",
+                  fontWeight: "700",
+                }}
+              >
                 {service.action} →
               </span>
             </button>
@@ -847,15 +1016,18 @@ export default function HomePage() {
           {[
             {
               title: "Discover",
-              description: "Explore hotels, properties, vehicles and transfers.",
+              description:
+                "Explore hotels, properties, vehicles and transfers.",
             },
             {
               title: "Compare",
-              description: "Compare available options and make informed choices.",
+              description:
+                "Compare available options and make informed choices.",
             },
             {
               title: "Book",
-              description: "Choose the services you need for your journey.",
+              description:
+                "Choose the services you need for your journey.",
             },
           ].map((item) => (
             <div key={item.title} style={serviceCard}>
@@ -870,9 +1042,12 @@ export default function HomePage() {
       <section style={sectionStyle}>
         <div style={{ marginBottom: "35px" }}>
           <p style={eyebrowStyle}>Explore East Africa with Rate-It</p>
-          <h2 style={headingStyle}>Discover destinations across East Africa</h2>
+          <h2 style={headingStyle}>
+            Discover destinations across East Africa
+          </h2>
           <p style={paragraphStyle}>
-            Find accommodation and travel services across East Africa and beyond.
+            Find accommodation and travel services across East Africa and
+            beyond.
           </p>
         </div>
 
@@ -886,7 +1061,13 @@ export default function HomePage() {
             >
               <span style={{ fontSize: "38px" }}>{country.flag}</span>
 
-              <h3 style={{ fontSize: "23px", color: "#111827", margin: "18px 0 10px" }}>
+              <h3
+                style={{
+                  fontSize: "23px",
+                  color: "#111827",
+                  margin: "18px 0 10px",
+                }}
+              >
                 {country.name}
               </h3>
 
@@ -1006,7 +1187,9 @@ export default function HomePage() {
 
               <button
                 type="button"
-                onClick={() => router.push("/providers/dashboard/signup")}
+                onClick={() =>
+                  router.push("/providers/dashboard/signup")
+                }
                 style={{
                   ...primaryButton,
                   background: "#ffffff",
@@ -1057,9 +1240,17 @@ export default function HomePage() {
               List your business on Rate-It for FREE!
             </h2>
 
-            <p style={{ margin: 0, color: "#d1d5db", fontSize: "17px", lineHeight: "1.7" }}>
+            <p
+              style={{
+                margin: 0,
+                color: "#d1d5db",
+                fontSize: "17px",
+                lineHeight: "1.7",
+              }}
+            >
               Hotels, property rentals, car rentals and airport transfer
-              providers are welcome to join Rate-It and showcase their services.
+              providers are welcome to join Rate-It and showcase their
+              services.
             </p>
           </div>
 
@@ -1074,7 +1265,9 @@ export default function HomePage() {
 
             <button
               type="button"
-              onClick={() => router.push("/providers/dashboard/signup")}
+              onClick={() =>
+                router.push("/providers/dashboard/signup")
+              }
               style={lightButton}
             >
               Register as a Provider
@@ -1106,36 +1299,62 @@ export default function HomePage() {
             © 2026 Rate-It. Discover. Compare. Stay.
           </p>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "20px", flexWrap: "wrap" }}>
-            <button onClick={() => router.push("/about")} style={footerButton}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "20px",
+              flexWrap: "wrap",
+            }}
+          >
+            <button
+              onClick={() => router.push("/about")}
+              style={footerButton}
+            >
               About
             </button>
 
-            <button onClick={() => router.push("/privacy")} style={footerButton}>
+            <button
+              onClick={() => router.push("/privacy")}
+              style={footerButton}
+            >
               Privacy Policy
             </button>
 
-            <button onClick={() => router.push("/terms")} style={footerButton}>
+            <button
+              onClick={() => router.push("/terms")}
+              style={footerButton}
+            >
               Terms and Conditions
             </button>
 
-            <button onClick={() => router.push("/contact")} style={footerButton}>
+            <button
+              onClick={() => router.push("/contact")}
+              style={footerButton}
+            >
               Contact Us
             </button>
 
-            <button onClick={() => router.push("/hotel/login")} style={footerButton}>
+            <button
+              onClick={() => router.push("/hotel/login")}
+              style={footerButton}
+            >
               Hotel Login
             </button>
 
             <button
-              onClick={() => router.push("/providers/dashboard/login")}
+              onClick={() =>
+                router.push("/providers/dashboard/login")
+              }
               style={footerButton}
             >
               Provider Login
             </button>
 
             <button
-              onClick={() => router.push("/providers/dashboard/signup")}
+              onClick={() =>
+                router.push("/providers/dashboard/signup")
+              }
               style={footerButton}
             >
               Provider Registration
