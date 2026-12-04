@@ -15,6 +15,7 @@ type Campaign = {
   headline: string | null;
   description: string | null;
   image_url: string | null;
+  image_urls: string[] | null;
   destination_url: string | null;
   price: number;
   currency: string;
@@ -49,7 +50,7 @@ export default function AdvertisingAdminPage() {
   const [currency, setCurrency] = useState("USD");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
-  const [image, setImage] = useState<File | null>(null);
+  const [images, setImages] = useState<File[]>([]);
 
   useEffect(() => {
     async function checkAdminAndLoad() {
@@ -83,18 +84,69 @@ export default function AdvertisingAdminPage() {
     setCampaigns((data || []) as Campaign[]);
   }
 
-  async function createCampaign(event: React.FormEvent<HTMLFormElement>) {
+  function handleImageSelection(files: FileList | null) {
+    if (!files) return;
+
+    const selected = Array.from(files);
+
+    if (selected.length > 5) {
+      setMessage("You can upload a maximum of 5 photos per advert.");
+      return;
+    }
+
+    const invalid = selected.find(
+      (file) => !file.type.startsWith("image/")
+    );
+
+    if (invalid) {
+      setMessage("Please select image files only.");
+      return;
+    }
+
+    const tooLarge = selected.find(
+      (file) => file.size > 10 * 1024 * 1024
+    );
+
+    if (tooLarge) {
+      setMessage("Each photo must be 10 MB or smaller.");
+      return;
+    }
+
+    setMessage("");
+    setImages(selected);
+  }
+
+  async function createCampaign(
+    event: React.FormEvent<HTMLFormElement>
+  ) {
     event.preventDefault();
     setSaving(true);
     setMessage("");
 
+    const uploadedPaths: string[] = [];
+
     try {
       if (!organization.trim() || !email.trim() || !campaignName.trim()) {
-        throw new Error("Please complete the organisation, email and campaign name.");
+        throw new Error(
+          "Please complete the organisation, email and campaign name."
+        );
+      }
+
+      if (images.length > 5) {
+        throw new Error("A maximum of 5 photos is allowed.");
       }
 
       if (startsAt && endsAt && new Date(endsAt) <= new Date(startsAt)) {
-        throw new Error("The campaign end date must be after its start date.");
+        throw new Error(
+          "The campaign end date must be after its start date."
+        );
+      }
+
+      if (
+        destinationUrl.trim() &&
+        !/^https?:\/\//i.test(destinationUrl.trim())
+      ) {
+        throw new Error("The advert website link must start with https:// or http://.");
       }
 
       const {
@@ -118,10 +170,14 @@ export default function AdvertisingAdminPage() {
 
       if (advertiserError) throw advertiserError;
 
-      let imagePath: string | null = null;
+      const imagePaths: string[] = [];
 
-      if (image) {
-        const safeName = image.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+      for (const image of images) {
+        const safeName = image.name.replace(
+          /[^a-zA-Z0-9._-]/g,
+          "-"
+        );
+
         const filePath = `${crypto.randomUUID()}-${safeName}`;
 
         const { error: uploadError } = await supabase.storage
@@ -132,7 +188,9 @@ export default function AdvertisingAdminPage() {
           });
 
         if (uploadError) throw uploadError;
-        imagePath = filePath;
+
+        imagePaths.push(filePath);
+        uploadedPaths.push(filePath);
       }
 
       const { error: campaignError } = await supabase
@@ -143,19 +201,33 @@ export default function AdvertisingAdminPage() {
           category,
           headline: headline.trim() || null,
           description: description.trim() || null,
-          image_url: imagePath,
+
+          // Keep the original field for compatibility.
+          image_url: imagePaths[0] || null,
+
+          // Store all campaign photos.
+          image_urls: imagePaths,
+
           destination_url: destinationUrl.trim() || null,
           price: Number(price) || 0,
           currency,
           payment_status: "pending",
           status: "pending",
-          starts_at: startsAt ? new Date(startsAt).toISOString() : null,
-          ends_at: endsAt ? new Date(endsAt).toISOString() : null,
+          starts_at: startsAt
+            ? new Date(startsAt).toISOString()
+            : null,
+          ends_at: endsAt
+            ? new Date(endsAt).toISOString()
+            : null,
         });
 
       if (campaignError) throw campaignError;
 
-      setMessage("Campaign created successfully. It is awaiting approval and payment.");
+      setMessage(
+        "Campaign created successfully with " +
+          imagePaths.length +
+          " photo(s). It is awaiting approval and payment."
+      );
 
       setOrganization("");
       setContactName("");
@@ -167,14 +239,23 @@ export default function AdvertisingAdminPage() {
       setDescription("");
       setDestinationUrl("");
       setPrice("0");
+      setCurrency("USD");
       setStartsAt("");
       setEndsAt("");
-      setImage(null);
+      setImages([]);
 
       await loadCampaigns();
     } catch (error) {
+      if (uploadedPaths.length > 0) {
+        await supabase.storage
+          .from("advertising")
+          .remove(uploadedPaths);
+      }
+
       setMessage(
-        error instanceof Error ? error.message : "Something went wrong."
+        error instanceof Error
+          ? error.message
+          : "Something went wrong."
       );
     } finally {
       setSaving(false);
@@ -190,7 +271,10 @@ export default function AdvertisingAdminPage() {
 
     const { error } = await supabase
       .from("advertising_campaigns")
-      .update({ [field]: value, updated_at: new Date().toISOString() })
+      .update({
+        [field]: value,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", id);
 
     if (error) {
@@ -200,6 +284,24 @@ export default function AdvertisingAdminPage() {
 
     setMessage("Campaign updated successfully.");
     await loadCampaigns();
+  }
+
+  function getCampaignImages(campaign: Campaign) {
+    if (campaign.image_urls?.length) {
+      return campaign.image_urls;
+    }
+
+    return campaign.image_url ? [campaign.image_url] : [];
+  }
+
+  function getPublicImageUrl(path: string) {
+    if (/^https?:\/\//i.test(path)) return path;
+
+    const { data } = supabase.storage
+      .from("advertising")
+      .getPublicUrl(path);
+
+    return data.publicUrl;
   }
 
   if (loading) {
@@ -214,12 +316,17 @@ export default function AdvertisingAdminPage() {
     <main className="min-h-screen bg-gray-100 text-gray-900">
       <header className="bg-gray-950 text-white px-6 py-6">
         <div className="max-w-7xl mx-auto">
-          <a href="/admin/dashboard" className="text-blue-300">
+          <a
+            href="/admin/dashboard"
+            className="text-blue-300"
+          >
             ← Back to Admin Dashboard
           </a>
+
           <h1 className="text-3xl font-bold mt-3">
             Rate-It Advertising Partners
           </h1>
+
           <p className="text-gray-300 mt-2">
             Manage paid advertising campaigns and advertisers.
           </p>
@@ -234,13 +341,19 @@ export default function AdvertisingAdminPage() {
         )}
 
         <div className="bg-white rounded-xl shadow-sm border p-6 mb-10">
-          <h2 className="text-2xl font-bold mb-2">Create Advertising Campaign</h2>
+          <h2 className="text-2xl font-bold mb-2">
+            Create Advertising Campaign
+          </h2>
+
           <p className="text-gray-600 mb-6">
             Register the advertiser and enter the details of their advert.
+            Upload up to five photos for each campaign.
           </p>
 
           <form onSubmit={createCampaign} className="space-y-5">
-            <h3 className="font-bold text-lg">Advertiser Details</h3>
+            <h3 className="font-bold text-lg">
+              Advertiser Details
+            </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <input
@@ -250,12 +363,14 @@ export default function AdvertisingAdminPage() {
                 placeholder="Organisation or business name"
                 className="border rounded-lg p-3 w-full"
               />
+
               <input
                 value={contactName}
                 onChange={(e) => setContactName(e.target.value)}
                 placeholder="Contact person's name"
                 className="border rounded-lg p-3 w-full"
               />
+
               <input
                 required
                 type="email"
@@ -264,6 +379,7 @@ export default function AdvertisingAdminPage() {
                 placeholder="Advertiser email"
                 className="border rounded-lg p-3 w-full"
               />
+
               <input
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -274,7 +390,9 @@ export default function AdvertisingAdminPage() {
 
             <hr />
 
-            <h3 className="font-bold text-lg">Campaign Details</h3>
+            <h3 className="font-bold text-lg">
+              Campaign Details
+            </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <input
@@ -325,14 +443,40 @@ export default function AdvertisingAdminPage() {
 
             <div>
               <label className="block font-medium mb-2">
-                Upload advert image
+                Upload advert photos (maximum 5)
               </label>
+
               <input
                 type="file"
                 accept="image/*"
-                onChange={(e) => setImage(e.target.files?.[0] || null)}
+                multiple
+                onChange={(e) =>
+                  handleImageSelection(e.target.files)
+                }
                 className="border rounded-lg p-3 w-full"
               />
+
+              <p className="text-sm text-gray-500 mt-2">
+                Select between 1 and 5 photos. Each photo must be
+                10 MB or smaller. Photos are optional.
+              </p>
+
+              {images.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mt-4">
+                  {images.map((file, index) => (
+                    <div key={`${file.name}-${index}`}>
+                      <img
+                        src={URL.createObjectURL(file)}
+                        alt={`Selected advert photo ${index + 1}`}
+                        className="w-full h-28 object-cover rounded-lg border"
+                      />
+                      <p className="text-xs text-gray-500 mt-1 truncate">
+                        Photo {index + 1}: {file.name}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -368,6 +512,7 @@ export default function AdvertisingAdminPage() {
                 <label className="block text-sm font-medium mb-2">
                   Campaign start
                 </label>
+
                 <input
                   type="datetime-local"
                   value={startsAt}
@@ -380,6 +525,7 @@ export default function AdvertisingAdminPage() {
                 <label className="block text-sm font-medium mb-2">
                   Campaign end
                 </label>
+
                 <input
                   type="datetime-local"
                   value={endsAt}
@@ -400,7 +546,9 @@ export default function AdvertisingAdminPage() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border p-6">
-          <h2 className="text-2xl font-bold mb-5">Advertising Campaigns</h2>
+          <h2 className="text-2xl font-bold mb-5">
+            Advertising Campaigns
+          </h2>
 
           {campaigns.length === 0 ? (
             <p className="text-gray-600">
@@ -408,75 +556,118 @@ export default function AdvertisingAdminPage() {
             </p>
           ) : (
             <div className="space-y-5">
-              {campaigns.map((campaign) => (
-                <div
-                  key={campaign.id}
-                  className="border rounded-xl p-5"
-                >
-                  <div className="flex flex-wrap justify-between gap-4">
-                    <div>
-                      <h3 className="font-bold text-lg">
-                        {campaign.campaign_name}
-                      </h3>
-                      <p className="text-gray-600">
-                        {campaign.advertisers?.organization_name || "Advertiser"}
-                        {" · "}
-                        {campaign.category}
-                      </p>
-                      <p className="text-sm text-gray-500 mt-1">
-                        {campaign.headline || "No headline"}
-                      </p>
-                      <p className="text-sm mt-2">
-                        {campaign.currency} {Number(campaign.price).toLocaleString()}
-                      </p>
-                      <p className="text-sm text-gray-500 mt-1">
-                        Impressions: {campaign.impressions} · Clicks: {campaign.clicks}
-                      </p>
-                      <p className="text-sm text-gray-500 mt-1">
-                        Starts: {campaign.starts_at ? new Date(campaign.starts_at).toLocaleString() : "Not set"}
-                        {" · "}
-                        Ends: {campaign.ends_at ? new Date(campaign.ends_at).toLocaleString() : "Not set"}
-                      </p>
-                    </div>
+              {campaigns.map((campaign) => {
+                const campaignImages = getCampaignImages(campaign);
 
-                    <div className="flex flex-col gap-3 min-w-48">
-                      <label className="text-sm font-medium">
-                        Campaign status
-                        <select
-                          value={campaign.status}
-                          onChange={(e) =>
-                            updateCampaign(campaign.id, "status", e.target.value)
-                          }
-                          className="border rounded-lg p-2 w-full mt-1"
-                        >
-                          <option value="pending">Pending</option>
-                          <option value="approved">Approved</option>
-                          <option value="active">Active</option>
-                          <option value="paused">Paused</option>
-                          <option value="completed">Completed</option>
-                          <option value="rejected">Rejected</option>
-                        </select>
-                      </label>
+                return (
+                  <div
+                    key={campaign.id}
+                    className="border rounded-xl p-5"
+                  >
+                    <div className="flex flex-wrap justify-between gap-4">
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-bold text-lg">
+                          {campaign.campaign_name}
+                        </h3>
 
-                      <label className="text-sm font-medium">
-                        Payment status
-                        <select
-                          value={campaign.payment_status}
-                          onChange={(e) =>
-                            updateCampaign(campaign.id, "payment_status", e.target.value)
-                          }
-                          className="border rounded-lg p-2 w-full mt-1"
-                        >
-                          <option value="pending">Pending</option>
-                          <option value="paid">Paid</option>
-                          <option value="failed">Failed</option>
-                          <option value="refunded">Refunded</option>
-                        </select>
-                      </label>
+                        <p className="text-gray-600">
+                          {campaign.advertisers?.organization_name || "Advertiser"}
+                          {" · "}
+                          {campaign.category}
+                        </p>
+
+                        <p className="text-sm text-gray-500 mt-1">
+                          {campaign.headline || "No headline"}
+                        </p>
+
+                        <p className="text-sm mt-2">
+                          {campaign.currency}{" "}
+                          {Number(campaign.price).toLocaleString()}
+                        </p>
+
+                        <p className="text-sm text-gray-500 mt-1">
+                          Impressions: {campaign.impressions} · Clicks: {campaign.clicks}
+                        </p>
+
+                        <p className="text-sm text-gray-500 mt-1">
+                          Starts:{" "}
+                          {campaign.starts_at
+                            ? new Date(campaign.starts_at).toLocaleString()
+                            : "Not set"}
+                          {" · "}
+                          Ends:{" "}
+                          {campaign.ends_at
+                            ? new Date(campaign.ends_at).toLocaleString()
+                            : "Not set"}
+                        </p>
+
+                        {campaignImages.length > 0 && (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 mt-4">
+                            {campaignImages.slice(0, 5).map((path, index) => (
+                              <img
+                                key={`${path}-${index}`}
+                                src={getPublicImageUrl(path)}
+                                alt={`${campaign.campaign_name} photo ${index + 1}`}
+                                className="w-full h-24 object-cover rounded-lg border"
+                              />
+                            ))}
+                          </div>
+                        )}
+
+                        <p className="text-xs text-gray-500 mt-2">
+                          {campaignImages.length} photo(s)
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col gap-3 min-w-48">
+                        <label className="text-sm font-medium">
+                          Campaign status
+
+                          <select
+                            value={campaign.status}
+                            onChange={(e) =>
+                              updateCampaign(
+                                campaign.id,
+                                "status",
+                                e.target.value
+                              )
+                            }
+                            className="border rounded-lg p-2 w-full mt-1"
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="active">Active</option>
+                            <option value="paused">Paused</option>
+                            <option value="completed">Completed</option>
+                            <option value="rejected">Rejected</option>
+                          </select>
+                        </label>
+
+                        <label className="text-sm font-medium">
+                          Payment status
+
+                          <select
+                            value={campaign.payment_status}
+                            onChange={(e) =>
+                              updateCampaign(
+                                campaign.id,
+                                "payment_status",
+                                e.target.value
+                              )
+                            }
+                            className="border rounded-lg p-2 w-full mt-1"
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="paid">Paid</option>
+                            <option value="failed">Failed</option>
+                            <option value="refunded">Refunded</option>
+                          </select>
+                        </label>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
