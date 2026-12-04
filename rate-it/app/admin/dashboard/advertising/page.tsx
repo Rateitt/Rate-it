@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
@@ -54,17 +55,23 @@ export default function AdvertisingAdminPage() {
 
   useEffect(() => {
     async function checkAdminAndLoad() {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      try {
+        const {
+          data: { user },
+          error,
+        } = await supabase.auth.getUser();
 
-      if (!user || user.app_metadata?.role !== "admin") {
-        window.location.replace("/admin/login");
-        return;
+        if (error || !user || user.app_metadata?.role !== "admin") {
+          window.location.replace("/admin/login");
+          return;
+        }
+
+        await loadCampaigns();
+      } catch {
+        setMessage("Could not verify administrator access.");
+      } finally {
+        setLoading(false);
       }
-
-      await loadCampaigns();
-      setLoading(false);
     }
 
     checkAdminAndLoad();
@@ -116,17 +123,21 @@ export default function AdvertisingAdminPage() {
     setImages(selected);
   }
 
-  async function createCampaign(
-    event: React.FormEvent<HTMLFormElement>
-  ) {
+  async function createCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setMessage("");
 
     const uploadedPaths: string[] = [];
+    let advertiserId: string | null = null;
+    let campaignCreated = false;
 
     try {
-      if (!organization.trim() || !email.trim() || !campaignName.trim()) {
+      if (
+        !organization.trim() ||
+        !email.trim() ||
+        !campaignName.trim()
+      ) {
         throw new Error(
           "Please complete the organisation, email and campaign name."
         );
@@ -136,7 +147,17 @@ export default function AdvertisingAdminPage() {
         throw new Error("A maximum of 5 photos is allowed.");
       }
 
-      if (startsAt && endsAt && new Date(endsAt) <= new Date(startsAt)) {
+      const campaignPrice = Number(price);
+
+      if (!Number.isFinite(campaignPrice) || campaignPrice < 0) {
+        throw new Error("Please enter a valid campaign price.");
+      }
+
+      if (
+        startsAt &&
+        endsAt &&
+        new Date(endsAt) <= new Date(startsAt)
+      ) {
         throw new Error(
           "The campaign end date must be after its start date."
         );
@@ -146,29 +167,39 @@ export default function AdvertisingAdminPage() {
         destinationUrl.trim() &&
         !/^https?:\/\//i.test(destinationUrl.trim())
       ) {
-        throw new Error("The advert website link must start with https:// or http://.");
+        throw new Error(
+          "The advert website link must start with https:// or http://."
+        );
       }
 
       const {
         data: { user },
+        error: authError,
       } = await supabase.auth.getUser();
 
-      if (!user || user.app_metadata?.role !== "admin") {
+      if (
+        authError ||
+        !user ||
+        user.app_metadata?.role !== "admin"
+      ) {
         throw new Error("Administrator access is required.");
       }
 
-      const { data: advertiser, error: advertiserError } = await supabase
-        .from("advertisers")
-        .insert({
-          organization_name: organization.trim(),
-          contact_name: contactName.trim() || null,
-          email: email.trim(),
-          phone: phone.trim() || null,
-        })
-        .select("id")
-        .single();
+      const { data: advertiser, error: advertiserError } =
+        await supabase
+          .from("advertisers")
+          .insert({
+            organization_name: organization.trim(),
+            contact_name: contactName.trim() || null,
+            email: email.trim(),
+            phone: phone.trim() || null,
+          })
+          .select("id")
+          .single();
 
       if (advertiserError) throw advertiserError;
+
+      advertiserId = advertiser.id;
 
       const imagePaths: string[] = [];
 
@@ -201,15 +232,10 @@ export default function AdvertisingAdminPage() {
           category,
           headline: headline.trim() || null,
           description: description.trim() || null,
-
-          // Keep the original field for compatibility.
           image_url: imagePaths[0] || null,
-
-          // Store all campaign photos.
           image_urls: imagePaths,
-
           destination_url: destinationUrl.trim() || null,
-          price: Number(price) || 0,
+          price: campaignPrice,
           currency,
           payment_status: "pending",
           status: "pending",
@@ -223,10 +249,10 @@ export default function AdvertisingAdminPage() {
 
       if (campaignError) throw campaignError;
 
+      campaignCreated = true;
+
       setMessage(
-        "Campaign created successfully with " +
-          imagePaths.length +
-          " photo(s). It is awaiting approval and payment."
+        `Campaign created successfully with ${imagePaths.length} photo(s). It is awaiting approval and payment.`
       );
 
       setOrganization("");
@@ -244,18 +270,28 @@ export default function AdvertisingAdminPage() {
       setEndsAt("");
       setImages([]);
 
+      const fileInput = document.getElementById(
+        "advertising-images"
+      ) as HTMLInputElement | null;
+
+      if (fileInput) fileInput.value = "";
+
       await loadCampaigns();
     } catch (error) {
-      if (uploadedPaths.length > 0) {
-        await supabase.storage
+      if (!campaignCreated && uploadedPaths.length > 0) {
+        const { error: cleanupError } = await supabase.storage
           .from("advertising")
           .remove(uploadedPaths);
+
+        if (cleanupError) {
+          console.error("Photo cleanup failed:", cleanupError);
+        }
       }
 
       setMessage(
         error instanceof Error
           ? error.message
-          : "Something went wrong."
+          : "Something went wrong while creating the campaign."
       );
     } finally {
       setSaving(false);
@@ -288,10 +324,12 @@ export default function AdvertisingAdminPage() {
 
   function getCampaignImages(campaign: Campaign) {
     if (campaign.image_urls?.length) {
-      return campaign.image_urls;
+      return campaign.image_urls.slice(0, 5);
     }
 
-    return campaign.image_url ? [campaign.image_url] : [];
+    return campaign.image_url
+      ? [campaign.image_url]
+      : [];
   }
 
   function getPublicImageUrl(path: string) {
@@ -335,7 +373,10 @@ export default function AdvertisingAdminPage() {
 
       <section className="max-w-7xl mx-auto px-5 py-10">
         {message && (
-          <div className="bg-blue-100 text-blue-900 p-4 rounded-lg mb-6">
+          <div
+            role="status"
+            className="bg-blue-100 text-blue-900 p-4 rounded-lg mb-6"
+          >
             {message}
           </div>
         )}
@@ -442,11 +483,15 @@ export default function AdvertisingAdminPage() {
             />
 
             <div>
-              <label className="block font-medium mb-2">
+              <label
+                htmlFor="advertising-images"
+                className="block font-medium mb-2"
+              >
                 Upload advert photos (maximum 5)
               </label>
 
               <input
+                id="advertising-images"
                 type="file"
                 accept="image/*"
                 multiple
@@ -457,7 +502,7 @@ export default function AdvertisingAdminPage() {
               />
 
               <p className="text-sm text-gray-500 mt-2">
-                Select between 1 and 5 photos. Each photo must be
+                Select up to 5 photos. Each photo must be
                 10 MB or smaller. Photos are optional.
               </p>
 
@@ -470,6 +515,7 @@ export default function AdvertisingAdminPage() {
                         alt={`Selected advert photo ${index + 1}`}
                         className="w-full h-28 object-cover rounded-lg border"
                       />
+
                       <p className="text-xs text-gray-500 mt-1 truncate">
                         Photo {index + 1}: {file.name}
                       </p>
@@ -603,7 +649,7 @@ export default function AdvertisingAdminPage() {
 
                         {campaignImages.length > 0 && (
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 mt-4">
-                            {campaignImages.slice(0, 5).map((path, index) => (
+                            {campaignImages.map((path, index) => (
                               <img
                                 key={`${path}-${index}`}
                                 src={getPublicImageUrl(path)}
@@ -672,6 +718,7 @@ export default function AdvertisingAdminPage() {
           )}
 
           <button
+            type="button"
             onClick={loadCampaigns}
             className="mt-6 border rounded-lg px-5 py-3 font-semibold"
           >
