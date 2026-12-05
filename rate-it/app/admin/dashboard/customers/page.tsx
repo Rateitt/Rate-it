@@ -100,7 +100,7 @@ export default function CustomerManagementPage() {
           </div>
 
           <Link
-            href="/admin/dashboard"
+            href="/admin/login/dashboard"
             className="border border-gray-500 rounded-lg px-5 py-3 hover:bg-gray-800"
           >
             Back to Admin Dashboard

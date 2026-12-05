@@ -355,7 +355,7 @@ export default function AdvertisingAdminPage() {
       <header className="bg-gray-950 text-white px-6 py-6">
         <div className="max-w-7xl mx-auto">
           <a
-            href="/admin/dashboard"
+            href="/admin/login/dashboard"
             className="text-blue-300"
           >
             ← Back to Admin Dashboard

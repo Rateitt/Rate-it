@@ -42,7 +42,7 @@ export default function AdminLoginPage() {
       }
 
       // Redirect to the existing Admin Dashboard.
-      router.replace("/admin/dashboard");
+      router.replace("/admin/login/dashboard");
 
     } catch (err) {
       console.error("ADMIN LOGIN ERROR:", err);
