@@ -440,7 +440,7 @@ export default function PaymentsDashboard() {
           </div>
 
           <Link
-            href="/admin/login/dashboard"
+            href="/admin/dashboard"
             className="rounded-lg bg-white px-4 py-2 font-semibold text-blue-950"
           >
             Admin Dashboard

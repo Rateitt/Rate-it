@@ -288,7 +288,7 @@ export default function VerificationDashboard() {
           </div>
 
           <button
-            onClick={() => router.push("/admin/login/dashboard")}
+            onClick={() => router.push("/admin/dashboard")}
             className="rounded-lg bg-white px-4 py-2 font-semibold text-blue-950"
           >
             Admin Dashboard
