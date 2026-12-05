@@ -62,6 +62,12 @@ const managementLinks = [
     href: "/hotels",
   },
   {
+    title: "Customer Management",
+    description:
+      "View customers, booking history, ratings, complaints and no-show records.",
+    href: "/admin/dashboard/customers",
+  },
+  {
     title: "Rate-It Advertising Partners",
     description:
       "Create and manage paid advertising campaigns, advertisers, campaign dates and performance.",
