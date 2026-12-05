@@ -196,7 +196,12 @@ export default function CustomerManagementPage() {
                   {customers.map((customer) => (
                     <tr key={customer.id} className="hover:bg-gray-50">
                       <td className="px-5 py-4 font-semibold">
-                        {customer.full_name || "Not provided"}
+                        <Link
+                          href={`/admin/dashboard/customers/${customer.id}`}
+                          className="text-blue-700 hover:text-blue-900 hover:underline"
+                        >
+                          {customer.full_name || "View Customer"}
+                        </Link>
                       </td>
 
                       <td className="px-5 py-4">
