@@ -39,7 +39,7 @@ const managementLinks = [
   {
     title: "Airport Transfers",
     description: "Manage transfer services.",
-    href: "/transfers",
+    href: "/admin/dashboard/transfers",
   },
   {
     title: "Payments & Commissions",
