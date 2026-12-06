@@ -58,8 +58,8 @@ const managementLinks = [
   },
   {
     title: "Hotel Bookings",
-    description: "Open the hotel booking marketplace.",
-    href: "/hotels",
+    description: "View and manage customer hotel reservations.",
+    href: "/admin/dashboard/bookings",
   },
   {
     title: "Customer Management",
