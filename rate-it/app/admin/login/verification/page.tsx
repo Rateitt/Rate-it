@@ -7,6 +7,8 @@ import { supabase } from "@/lib/supabase";
 type Verification = {
   id: string;
   provider_id: string;
+  documents_type?: string | null;
+  document_url?: string | null;
   status: string;
   reviewer_notes?: string | null;
   reviewed_at?: string | null;
@@ -40,7 +42,7 @@ export default function VerificationDashboard() {
     setMessage("");
 
     const { data, error } = await supabase
-      .from("provider_verifications")
+      .from("verifications")
       .select("*")
       .order("created_at", { ascending: false })
       .limit(200);
@@ -53,6 +55,7 @@ export default function VerificationDashboard() {
     }
 
     const verificationRecords = (data || []) as Verification[];
+
     const providerIds = [
       ...new Set(
         verificationRecords
@@ -164,7 +167,6 @@ export default function VerificationDashboard() {
     setSaving(record.id);
     setMessage("");
 
-    // Find the provider and the hotel connected to that provider.
     const { data: provider, error: providerError } = await supabase
       .from("providers")
       .select("user_id")
@@ -180,24 +182,10 @@ export default function VerificationDashboard() {
       return;
     }
 
-    const { data: hotels, error: hotelLookupError } = await supabase
-      .from("hotels")
-      .select("id")
-      .eq("user_id", provider.user_id);
-
-    if (hotelLookupError) {
-      setMessage(
-        "Unable to find the provider's hotel: " + hotelLookupError.message
-      );
-      setSaving(null);
-      return;
-    }
-
     const reviewedAt = new Date().toISOString();
 
-    // Update the verification application using your actual columns.
     const { data, error } = await supabase
-      .from("provider_verifications")
+      .from("verifications")
       .update({
         status,
         reviewer_notes: notes.trim(),
@@ -221,36 +209,47 @@ export default function VerificationDashboard() {
       return;
     }
 
-    // Synchronize the decision with every hotel belonging to this provider.
-    if (hotels && hotels.length > 0) {
-      const { error: hotelUpdateError } = await supabase
-        .from("hotels")
-        .update({
-          verification_status: status,
-          verification_notes: notes.trim(),
-          verified_at: status === "Approved" ? reviewedAt : null,
-        })
-        .eq("user_id", provider.user_id);
+    const { error: providerUpdateError } = await supabase
+      .from("providers")
+      .update({
+        verification_status: status,
+        verification_notes: notes.trim(),
+        verified_at: status === "Approved" ? reviewedAt : null,
+      })
+      .eq("id", record.provider_id);
 
-      if (hotelUpdateError) {
-        setMessage(
-          `Application ${status.toLowerCase()}, but hotel verification could not be synchronized: ${hotelUpdateError.message}`
-        );
-        await loadRecords();
-        setSaving(null);
-        return;
-      }
-
+    if (providerUpdateError) {
       setMessage(
-        status === "Approved"
-          ? "Provider approved. The hotel's blue verified tick is now activated."
-          : "Provider rejected. The hotel's verified tick has been removed."
+        `Application ${status.toLowerCase()}, but the provider account could not be synchronized: ${providerUpdateError.message}`
       );
-    } else {
-      setMessage(
-        `Provider application ${status.toLowerCase()}, but no hotel listing was found for this provider yet.`
-      );
+      await loadRecords();
+      setSaving(null);
+      return;
     }
+
+    const { error: hotelUpdateError } = await supabase
+      .from("hotels")
+      .update({
+        verification_status: status,
+        verification_notes: notes.trim(),
+        verified_at: status === "Approved" ? reviewedAt : null,
+      })
+      .eq("user_id", provider.user_id);
+
+    if (hotelUpdateError) {
+      setMessage(
+        `Provider ${status.toLowerCase()}, but hotel verification could not be synchronized: ${hotelUpdateError.message}`
+      );
+      await loadRecords();
+      setSaving(null);
+      return;
+    }
+
+    setMessage(
+      status === "Approved"
+        ? "Provider approved. The provider account and matching hotel listings have been updated."
+        : "Provider rejected. The provider account and matching hotel listings have been updated."
+    );
 
     await loadRecords();
     setSaving(null);
@@ -398,6 +397,23 @@ export default function VerificationDashboard() {
                       <p className="text-sm text-gray-600">
                         Provider ID: {record.provider_id}
                       </p>
+
+                      <p className="mt-3 text-sm text-gray-600">
+                        Document type: {record.documents_type || "Not specified"}
+                      </p>
+
+                      {record.document_url && (
+                        <p className="mt-2">
+                          <a
+                            href={record.document_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-blue-700 underline"
+                          >
+                            View submitted verification document
+                          </a>
+                        </p>
+                      )}
 
                       <p className="mt-3 text-sm text-gray-600">
                         Date submitted: {formatDate(record.created_at)}
