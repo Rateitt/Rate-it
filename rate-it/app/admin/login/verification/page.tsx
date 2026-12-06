@@ -10,7 +10,7 @@ type Verification = {
   hotel_name: string;
   location: string | null;
   verification_status: string | null;
-  verification_note: string | null;
+  verification_notes: string | null;
   verified_at: string | null;
   created_at: string | null;
 };
@@ -41,7 +41,7 @@ export default function VerificationDashboard() {
     const { data, error } = await supabase
       .from("hotels")
       .select(
-        "id, user_id, hotel_name, location, verification_status, verification_note, verified_at, created_at"
+        "id, user_id, hotel_name, location, verification_status, verification_notes, verified_at, created_at"
       )
       .order("created_at", { ascending: false })
       .limit(200);
@@ -89,7 +89,7 @@ export default function VerificationDashboard() {
   ) {
     const notes = window.prompt(
       `Enter verification notes for ${status.toLowerCase()}:`,
-      record.verification_note || ""
+      record.verification_notes || ""
     );
 
     if (notes === null) return;
@@ -99,7 +99,9 @@ export default function VerificationDashboard() {
       return;
     }
 
-    if ((record.verification_status || "Pending").toLowerCase() !== "pending") {
+    if (
+      (record.verification_status || "Pending").toLowerCase() !== "pending"
+    ) {
       setMessage("Only pending hotel applications can be updated.");
       return;
     }
@@ -121,11 +123,10 @@ export default function VerificationDashboard() {
       .from("hotels")
       .update({
         verification_status: status,
-        verification_note: notes.trim(),
+        verification_notes: notes.trim(),
         verified_at: status === "Approved" ? reviewedAt : null,
       })
       .eq("id", record.id)
-      .eq("verification_status", record.verification_status || "pending")
       .select("id");
 
     if (error) {
@@ -136,7 +137,7 @@ export default function VerificationDashboard() {
 
     if (!data || data.length === 0) {
       setMessage(
-        "The hotel was not updated. Refresh and check its current verification status."
+        "The hotel was not updated. Check your Supabase permissions and refresh the page."
       );
       setSaving(null);
       return;
@@ -314,7 +315,7 @@ export default function VerificationDashboard() {
                           Verification notes
                         </p>
                         <p className="mt-1 whitespace-pre-wrap text-sm text-gray-600">
-                          {record.verification_note || "No verification notes."}
+                          {record.verification_notes || "No verification notes."}
                         </p>
                       </div>
                     </div>
