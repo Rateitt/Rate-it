@@ -29,7 +29,7 @@ const managementLinks = [
   {
     title: "Property Rentals",
     description: "Manage property rental listings.",
-    href: "/properties",
+    href: "/admin/dashboard/properties",
   },
   {
     title: "Car Rentals",
@@ -122,7 +122,7 @@ export default function AdminDashboardPage() {
           "customers",
           "bookings",
           "ratings",
-          "property",
+          "properties",
           "vehicles",
           "transfer_services",
         ] as const;
