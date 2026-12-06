@@ -9,6 +9,7 @@ type Hotel = {
   hotel_name: string;
   location: string | null;
   description: string | null;
+  verification_status: string | null;
 };
 
 type HotelPhoto = {
@@ -42,7 +43,9 @@ export default function HotelsPage() {
         ] = await Promise.all([
           supabase
             .from("hotels")
-            .select("id, hotel_name, location, description")
+            .select(
+              "id, hotel_name, location, description, verification_status"
+            )
             .order("created_at", { ascending: false }),
 
           supabase
@@ -68,7 +71,7 @@ export default function HotelsPage() {
 
           if (!seenHotels.has(hotelKey)) {
             seenHotels.add(hotelKey);
-            uniqueHotels.push(hotel);
+            uniqueHotels.push(hotel as Hotel);
           }
         }
 
@@ -276,6 +279,8 @@ export default function HotelsPage() {
           >
             {filteredHotels.map((hotel) => {
               const isPremium = featuredHotelIds.includes(hotel.id);
+              const isVerified =
+                hotel.verification_status?.toLowerCase() === "approved";
 
               return (
                 <article
@@ -336,9 +341,67 @@ export default function HotelsPage() {
                       flex: 1,
                     }}
                   >
-                    <h3 style={{ margin: "0 0 8px", fontSize: "20px" }}>
-                      {hotel.hotel_name}
-                    </h3>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: "8px",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      <h3
+                        style={{
+                          margin: 0,
+                          fontSize: "20px",
+                          fontWeight: "bold",
+                        }}
+                      >
+                        {hotel.hotel_name}
+                      </h3>
+
+                      {isVerified && (
+                        <span
+                          title="This hotel has been verified by Rate-It"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "5px",
+                            background: "#eff6ff",
+                            color: "#1d4ed8",
+                            padding: "4px 9px",
+                            borderRadius: "999px",
+                            fontSize: "12px",
+                            fontWeight: "600",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 24 24"
+                            width="16"
+                            height="16"
+                            style={{
+                              width: "16px",
+                              height: "16px",
+                              minWidth: "16px",
+                              minHeight: "16px",
+                              display: "block",
+                              flexShrink: 0,
+                            }}
+                            aria-hidden="true"
+                          >
+                            <path
+                              fill="#2563eb"
+                              fillRule="evenodd"
+                              d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.03 7.97a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 0 1-1.06 0l-2.5-2.5a.75.75 0 1 1 1.06-1.06L11 13.94l3.97-3.97a.75.75 0 0 1 1.06 0Z"
+                              clipRule="evenodd"
+                            />
+                          </svg>
+                          Verified
+                        </span>
+                      )}
+                    </div>
 
                     <p
                       style={{
