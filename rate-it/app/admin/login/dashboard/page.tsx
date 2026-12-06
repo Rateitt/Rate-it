@@ -34,7 +34,7 @@ const managementLinks = [
   {
     title: "Car Rentals",
     description: "Manage vehicles and rental listings.",
-    href: "/cars",
+    href: "/admin/dashboard/cars",
   },
   {
     title: "Airport Transfers",
