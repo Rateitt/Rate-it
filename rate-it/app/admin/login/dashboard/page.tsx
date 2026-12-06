@@ -48,8 +48,8 @@ const managementLinks = [
   },
   {
     title: "Provider Accounts",
-    description: "View provider accounts.",
-    href: "/providers/dashboard",
+    description: "View and manage provider accounts.",
+    href: "/admin/dashboard/providers",
   },
   {
     title: "Verification Centre",
