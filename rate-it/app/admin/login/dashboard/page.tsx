@@ -24,7 +24,7 @@ const managementLinks = [
   {
     title: "Hotels",
     description: "View and manage hotel listings.",
-    href: "/hotels",
+    href: "/admin/dashboard/hotels",
   },
   {
     title: "Property Rentals",
