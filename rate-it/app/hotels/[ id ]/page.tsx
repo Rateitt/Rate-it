@@ -103,9 +103,7 @@ export default function HotelDetailsPage() {
           .order("created_at", { ascending: false });
 
         if (roomError) {
-          setRoomErrorMessage(
-            `Room loading error: ${roomError.message}`
-          );
+          setRoomErrorMessage(`Room loading error: ${roomError.message}`);
           setRooms([]);
         } else {
           setRooms(roomData || []);
@@ -115,9 +113,7 @@ export default function HotelDetailsPage() {
         setLoading(false);
       } catch (error) {
         console.error("Unexpected error:", error);
-        setErrorMessage(
-          "Something went wrong while loading the hotel."
-        );
+        setErrorMessage("Something went wrong while loading the hotel.");
         setLoading(false);
         setRoomsLoading(false);
       }
@@ -165,10 +161,7 @@ export default function HotelDetailsPage() {
     <main className="min-h-screen bg-gray-50 font-sans">
       <header className="border-b bg-white px-5 py-5">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
-          <Link
-            href="/hotels"
-            className="text-2xl font-bold text-black"
-          >
+          <Link href="/hotels" className="text-2xl font-bold text-black">
             Rate-It
           </Link>
 
@@ -214,22 +207,31 @@ export default function HotelDetailsPage() {
               {isVerified && (
                 <span
                   title="This hotel has been verified by Rate-It"
-                  className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-700"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-sm font-semibold text-blue-700"
                 >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 24 24"
-                    fill="currentColor"
-                    className="h-5 w-5"
+                    width="18"
+                    height="18"
+                    fill="#2563eb"
+                    style={{
+                      width: "18px",
+                      height: "18px",
+                      minWidth: "18px",
+                      minHeight: "18px",
+                      display: "block",
+                      flexShrink: 0,
+                    }}
                     aria-hidden="true"
                   >
                     <path
                       fillRule="evenodd"
-                      d="M2.25 12c0-1.43.93-2.63 2.22-3.04a3.25 3.25 0 0 1 4.49-4.49A3.25 3.25 0 0 1 12 2.25c1.43 0 2.63.93 3.04 2.22a3.25 3.25 0 0 1 4.49 4.49A3.25 3.25 0 0 1 21.75 12c0 1.43-.93 2.63-2.22 3.04a3.25 3.25 0 0 1-4.49 4.49A3.25 3.25 0 0 1 12 21.75c-1.43 0-2.63-.93-3.04-2.22a3.25 3.25 0 0 1-4.49-4.49A3.25 3.25 0 0 1 2.25 12Zm13.28-1.78a.75.75 0 0 0-1.06-1.06l-3.72 3.72-1.22-1.22a.75.75 0 0 0-1.06 1.06l1.75 1.75a.75.75 0 0 0 1.06 0l4.25-4.25Z"
+                      d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.03 7.97a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 0 1-1.06 0l-2.5-2.5a.75.75 0 1 1 1.06-1.06L11 13.94l3.97-3.97a.75.75 0 0 1 1.06 0Z"
                       clipRule="evenodd"
                     />
                   </svg>
-                  Verified
+                  <span>Verified</span>
                 </span>
               )}
             </div>
