@@ -43,8 +43,8 @@ const managementLinks = [
   },
   {
     title: "Payments & Commissions",
-    description: "Review payments and provider payouts.",
-    href: "/admin/login/payments",
+    description: "Review payments, commissions and provider payouts.",
+    href: "/admin/dashboard/payments",
   },
   {
     title: "Provider Accounts",
