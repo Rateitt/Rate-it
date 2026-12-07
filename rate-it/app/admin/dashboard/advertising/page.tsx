@@ -9,8 +9,17 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 );
 
+type Advertiser = {
+  id: string;
+  organization_name: string;
+  contact_name: string | null;
+  email: string;
+  phone: string | null;
+};
+
 type Campaign = {
   id: string;
+  advertiser_id: string;
   campaign_name: string;
   category: string;
   headline: string | null;
@@ -26,16 +35,32 @@ type Campaign = {
   ends_at: string | null;
   impressions: number;
   clicks: number;
-  advertisers?: {
-    organization_name: string;
-  };
+  advertisers?: Advertiser;
 };
+
+type FormMode = "create" | "edit" | "rerun";
+
+function toLocalDateTime(value: string | null) {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  const local = new Date(
+    date.getTime() - date.getTimezoneOffset() * 60000
+  );
+
+  return local.toISOString().slice(0, 16);
+}
 
 export default function AdvertisingAdminPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+
+  const [mode, setMode] = useState<FormMode>("create");
+  const [editingCampaign, setEditingCampaign] =
+    useState<Campaign | null>(null);
 
   const [organization, setOrganization] = useState("");
   const [contactName, setContactName] = useState("");
@@ -52,6 +77,7 @@ export default function AdvertisingAdminPage() {
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
   const [images, setImages] = useState<File[]>([]);
+  const [existingImages, setExistingImages] = useState<string[]>([]);
 
   useEffect(() => {
     async function checkAdminAndLoad() {
@@ -80,7 +106,7 @@ export default function AdvertisingAdminPage() {
   async function loadCampaigns() {
     const { data, error } = await supabase
       .from("advertising_campaigns")
-      .select("*, advertisers(organization_name)")
+      .select("*, advertisers(*)")
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -91,13 +117,109 @@ export default function AdvertisingAdminPage() {
     setCampaigns((data || []) as Campaign[]);
   }
 
+  function resetForm() {
+    setMode("create");
+    setEditingCampaign(null);
+
+    setOrganization("");
+    setContactName("");
+    setEmail("");
+    setPhone("");
+
+    setCampaignName("");
+    setCategory("Tourism Board");
+    setHeadline("");
+    setDescription("");
+    setDestinationUrl("");
+    setPrice("0");
+    setCurrency("USD");
+    setStartsAt("");
+    setEndsAt("");
+
+    setImages([]);
+    setExistingImages([]);
+
+    const fileInput = document.getElementById(
+      "advertising-images"
+    ) as HTMLInputElement | null;
+
+    if (fileInput) fileInput.value = "";
+  }
+
+  function openCampaignEditor(
+    campaign: Campaign,
+    selectedMode: "edit" | "rerun"
+  ) {
+    const advertiser = campaign.advertisers;
+
+    if (!advertiser) {
+      setMessage(
+        "Advertiser details could not be loaded. Please refresh and try again."
+      );
+      return;
+    }
+
+    setMode(selectedMode);
+    setEditingCampaign(campaign);
+
+    setOrganization(advertiser.organization_name || "");
+    setContactName(advertiser.contact_name || "");
+    setEmail(advertiser.email || "");
+    setPhone(advertiser.phone || "");
+
+    setCampaignName(campaign.campaign_name);
+    setCategory(campaign.category);
+    setHeadline(campaign.headline || "");
+    setDescription(campaign.description || "");
+    setDestinationUrl(campaign.destination_url || "");
+    setPrice(String(campaign.price));
+    setCurrency(campaign.currency);
+
+    setStartsAt(
+      selectedMode === "edit"
+        ? toLocalDateTime(campaign.starts_at)
+        : ""
+    );
+
+    setEndsAt(
+      selectedMode === "edit"
+        ? toLocalDateTime(campaign.ends_at)
+        : ""
+    );
+
+    setImages([]);
+    setExistingImages(
+      campaign.image_urls?.length
+        ? campaign.image_urls.slice(0, 5)
+        : campaign.image_url
+          ? [campaign.image_url]
+          : []
+    );
+
+    const fileInput = document.getElementById(
+      "advertising-images"
+    ) as HTMLInputElement | null;
+
+    if (fileInput) fileInput.value = "";
+
+    setMessage(
+      selectedMode === "edit"
+        ? "Campaign loaded for editing. Make your changes below."
+        : "Campaign details loaded. Choose the new start and end dates and times."
+    );
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function handleImageSelection(files: FileList | null) {
     if (!files) return;
 
     const selected = Array.from(files);
 
-    if (selected.length > 5) {
-      setMessage("You can upload a maximum of 5 photos per advert.");
+    if (selected.length + existingImages.length > 5) {
+      setMessage(
+        "You can have a maximum of 5 photos in total. Remove some existing photos first if necessary."
+      );
       return;
     }
 
@@ -123,27 +245,29 @@ export default function AdvertisingAdminPage() {
     setImages(selected);
   }
 
-  async function createCampaign(event: FormEvent<HTMLFormElement>) {
+  function removeExistingImage(index: number) {
+    setExistingImages((previous) =>
+      previous.filter((_, i) => i !== index)
+    );
+  }
+
+  async function saveCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     setSaving(true);
     setMessage("");
 
     const uploadedPaths: string[] = [];
-    let advertiserId: string | null = null;
-    let campaignCreated = false;
+    let campaignSaved = false;
 
     try {
-      if (
-        !organization.trim() ||
-        !email.trim() ||
-        !campaignName.trim()
-      ) {
+      if (!organization.trim() || !email.trim() || !campaignName.trim()) {
         throw new Error(
           "Please complete the organisation, email and campaign name."
         );
       }
 
-      if (images.length > 5) {
+      if (images.length + existingImages.length > 5) {
         throw new Error("A maximum of 5 photos is allowed.");
       }
 
@@ -153,11 +277,13 @@ export default function AdvertisingAdminPage() {
         throw new Error("Please enter a valid campaign price.");
       }
 
-      if (
-        startsAt &&
-        endsAt &&
-        new Date(endsAt) <= new Date(startsAt)
-      ) {
+      if (!startsAt || !endsAt) {
+        throw new Error(
+          "Please select both the campaign start and end date and time."
+        );
+      }
+
+      if (new Date(endsAt) <= new Date(startsAt)) {
         throw new Error(
           "The campaign end date must be after its start date."
         );
@@ -185,23 +311,45 @@ export default function AdvertisingAdminPage() {
         throw new Error("Administrator access is required.");
       }
 
-      const { data: advertiser, error: advertiserError } =
-        await supabase
+      let advertiserId: string;
+
+      if (mode === "create") {
+        const { data: advertiser, error: advertiserError } =
+          await supabase
+            .from("advertisers")
+            .insert({
+              organization_name: organization.trim(),
+              contact_name: contactName.trim() || null,
+              email: email.trim(),
+              phone: phone.trim() || null,
+            })
+            .select("id")
+            .single();
+
+        if (advertiserError) throw advertiserError;
+
+        advertiserId = advertiser.id;
+      } else {
+        if (!editingCampaign) {
+          throw new Error("No campaign has been selected.");
+        }
+
+        advertiserId = editingCampaign.advertiser_id;
+
+        const { error: advertiserError } = await supabase
           .from("advertisers")
-          .insert({
+          .update({
             organization_name: organization.trim(),
             contact_name: contactName.trim() || null,
             email: email.trim(),
             phone: phone.trim() || null,
           })
-          .select("id")
-          .single();
+          .eq("id", advertiserId);
 
-      if (advertiserError) throw advertiserError;
+        if (advertiserError) throw advertiserError;
+      }
 
-      advertiserId = advertiser.id;
-
-      const imagePaths: string[] = [];
+      const uploadedImagePaths: string[] = [];
 
       for (const image of images) {
         const safeName = image.name.replace(
@@ -220,65 +368,69 @@ export default function AdvertisingAdminPage() {
 
         if (uploadError) throw uploadError;
 
-        imagePaths.push(filePath);
+        uploadedImagePaths.push(filePath);
         uploadedPaths.push(filePath);
       }
 
-      const { error: campaignError } = await supabase
-        .from("advertising_campaigns")
-        .insert({
-          advertiser_id: advertiser.id,
-          campaign_name: campaignName.trim(),
-          category,
-          headline: headline.trim() || null,
-          description: description.trim() || null,
-          image_url: imagePaths[0] || null,
-          image_urls: imagePaths,
-          destination_url: destinationUrl.trim() || null,
-          price: campaignPrice,
-          currency,
-          payment_status: "pending",
-          status: "pending",
-          starts_at: startsAt
-            ? new Date(startsAt).toISOString()
-            : null,
-          ends_at: endsAt
-            ? new Date(endsAt).toISOString()
-            : null,
-        });
+      const finalImagePaths = [
+        ...existingImages,
+        ...uploadedImagePaths,
+      ];
 
-      if (campaignError) throw campaignError;
+      const campaignData = {
+        advertiser_id: advertiserId,
+        campaign_name: campaignName.trim(),
+        category,
+        headline: headline.trim() || null,
+        description: description.trim() || null,
+        image_url: finalImagePaths[0] || null,
+        image_urls: finalImagePaths,
+        destination_url: destinationUrl.trim() || null,
+        price: campaignPrice,
+        currency,
+        starts_at: new Date(startsAt).toISOString(),
+        ends_at: new Date(endsAt).toISOString(),
+        updated_at: new Date().toISOString(),
+      };
 
-      campaignCreated = true;
+      if (mode === "edit") {
+        if (!editingCampaign) {
+          throw new Error("No campaign selected for editing.");
+        }
 
-      setMessage(
-        `Campaign created successfully with ${imagePaths.length} photo(s). It is awaiting approval and payment.`
-      );
+        const { error } = await supabase
+          .from("advertising_campaigns")
+          .update(campaignData)
+          .eq("id", editingCampaign.id);
 
-      setOrganization("");
-      setContactName("");
-      setEmail("");
-      setPhone("");
-      setCampaignName("");
-      setCategory("Tourism Board");
-      setHeadline("");
-      setDescription("");
-      setDestinationUrl("");
-      setPrice("0");
-      setCurrency("USD");
-      setStartsAt("");
-      setEndsAt("");
-      setImages([]);
+        if (error) throw error;
 
-      const fileInput = document.getElementById(
-        "advertising-images"
-      ) as HTMLInputElement | null;
+        campaignSaved = true;
+        setMessage("Campaign edited successfully.");
+      } else {
+        const { error } = await supabase
+          .from("advertising_campaigns")
+          .insert({
+            ...campaignData,
+            payment_status: "pending",
+            status: "pending",
+          });
 
-      if (fileInput) fileInput.value = "";
+        if (error) throw error;
 
+        campaignSaved = true;
+
+        setMessage(
+          mode === "rerun"
+            ? "Campaign scheduled again successfully! The new campaign is Pending and Unpaid until you confirm payment and activate it. The previous campaign remains in your history."
+            : `Campaign created successfully with ${finalImagePaths.length} photo(s). It is awaiting approval and payment.`
+        );
+      }
+
+      resetForm();
       await loadCampaigns();
     } catch (error) {
-      if (!campaignCreated && uploadedPaths.length > 0) {
+      if (!campaignSaved && uploadedPaths.length > 0) {
         const { error: cleanupError } = await supabase.storage
           .from("advertising")
           .remove(uploadedPaths);
@@ -291,7 +443,7 @@ export default function AdvertisingAdminPage() {
       setMessage(
         error instanceof Error
           ? error.message
-          : "Something went wrong while creating the campaign."
+          : "Something went wrong while saving the campaign."
       );
     } finally {
       setSaving(false);
@@ -327,9 +479,7 @@ export default function AdvertisingAdminPage() {
       return campaign.image_urls.slice(0, 5);
     }
 
-    return campaign.image_url
-      ? [campaign.image_url]
-      : [];
+    return campaign.image_url ? [campaign.image_url] : [];
   }
 
   function getPublicImageUrl(path: string) {
@@ -381,17 +531,35 @@ export default function AdvertisingAdminPage() {
           </div>
         )}
 
-        <div className="bg-white rounded-xl shadow-sm border p-6 mb-10">
+        <div
+          id="campaign-form"
+          className="bg-white rounded-xl shadow-sm border p-6 mb-10"
+        >
           <h2 className="text-2xl font-bold mb-2">
-            Create Advertising Campaign
+            {mode === "edit"
+              ? "Edit Advertising Campaign"
+              : mode === "rerun"
+                ? "Run Advertising Campaign Again"
+                : "Create Advertising Campaign"}
           </h2>
 
           <p className="text-gray-600 mb-6">
-            Register the advertiser and enter the details of their advert.
-            Upload up to five photos for each campaign.
+            {mode === "edit"
+              ? "Update the existing campaign details."
+              : mode === "rerun"
+                ? "The previous campaign details have been copied. Choose new dates and times for this new campaign."
+                : "Register the advertiser and enter the details of their advert. Upload up to five photos."}
           </p>
 
-          <form onSubmit={createCampaign} className="space-y-5">
+          {mode === "rerun" && (
+            <div className="bg-blue-50 border border-blue-200 text-blue-900 rounded-lg p-4 mb-6">
+              <strong>Repeat campaign:</strong> Advertiser details,
+              description and photos have been carried over.
+              The new campaign will start Pending and Unpaid.
+            </div>
+          )}
+
+          <form onSubmit={saveCampaign} className="space-y-5">
             <h3 className="font-bold text-lg">
               Advertiser Details
             </h3>
@@ -487,8 +655,36 @@ export default function AdvertisingAdminPage() {
                 htmlFor="advertising-images"
                 className="block font-medium mb-2"
               >
-                Upload advert photos (maximum 5)
+                Advert photos (maximum 5 in total)
               </label>
+
+              {existingImages.length > 0 && (
+                <>
+                  <p className="text-sm text-gray-600 mb-2">
+                    Existing photos. Remove any you no longer want.
+                  </p>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mb-4">
+                    {existingImages.map((path, index) => (
+                      <div key={`${path}-${index}`}>
+                        <img
+                          src={getPublicImageUrl(path)}
+                          alt={`Existing advert photo ${index + 1}`}
+                          className="w-full h-28 object-cover rounded-lg border"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => removeExistingImage(index)}
+                          className="text-red-600 text-sm font-semibold mt-2"
+                        >
+                          Remove photo
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
 
               <input
                 id="advertising-images"
@@ -502,8 +698,8 @@ export default function AdvertisingAdminPage() {
               />
 
               <p className="text-sm text-gray-500 mt-2">
-                Select up to 5 photos. Each photo must be
-                10 MB or smaller. Photos are optional.
+                Select additional photos if needed. Each photo must be
+                10 MB or smaller.
               </p>
 
               {images.length > 0 && (
@@ -512,12 +708,11 @@ export default function AdvertisingAdminPage() {
                     <div key={`${file.name}-${index}`}>
                       <img
                         src={URL.createObjectURL(file)}
-                        alt={`Selected advert photo ${index + 1}`}
+                        alt={`New advert photo ${index + 1}`}
                         className="w-full h-28 object-cover rounded-lg border"
                       />
-
                       <p className="text-xs text-gray-500 mt-1 truncate">
-                        Photo {index + 1}: {file.name}
+                        {file.name}
                       </p>
                     </div>
                   ))}
@@ -549,7 +744,11 @@ export default function AdvertisingAdminPage() {
               </select>
 
               <div className="text-sm text-gray-500 flex items-center">
-                New campaigns start as pending and unpaid.
+                {mode === "edit"
+                  ? "Editing the existing campaign."
+                  : mode === "rerun"
+                    ? "A new campaign will be Pending and Unpaid."
+                    : "New campaigns start as Pending and Unpaid."}
               </div>
             </div>
 
@@ -560,6 +759,7 @@ export default function AdvertisingAdminPage() {
                 </label>
 
                 <input
+                  required
                   type="datetime-local"
                   value={startsAt}
                   onChange={(e) => setStartsAt(e.target.value)}
@@ -573,6 +773,7 @@ export default function AdvertisingAdminPage() {
                 </label>
 
                 <input
+                  required
                   type="datetime-local"
                   value={endsAt}
                   onChange={(e) => setEndsAt(e.target.value)}
@@ -581,13 +782,32 @@ export default function AdvertisingAdminPage() {
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="bg-blue-700 hover:bg-blue-800 text-white rounded-lg px-6 py-3 font-semibold disabled:opacity-50"
-            >
-              {saving ? "Creating campaign..." : "Create Campaign"}
-            </button>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="submit"
+                disabled={saving}
+                className="bg-blue-700 hover:bg-blue-800 text-white rounded-lg px-6 py-3 font-semibold disabled:opacity-50"
+              >
+                {saving
+                  ? "Saving..."
+                  : mode === "edit"
+                    ? "Save Changes"
+                    : mode === "rerun"
+                      ? "Schedule Campaign Again"
+                      : "Create Campaign"}
+              </button>
+
+              {mode !== "create" && (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  disabled={saving}
+                  className="border rounded-lg px-6 py-3 font-semibold"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         </div>
 
@@ -709,6 +929,26 @@ export default function AdvertisingAdminPage() {
                             <option value="refunded">Refunded</option>
                           </select>
                         </label>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openCampaignEditor(campaign, "edit")
+                          }
+                          className="bg-gray-800 hover:bg-gray-900 text-white rounded-lg px-4 py-2 font-semibold"
+                        >
+                          Edit Campaign
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openCampaignEditor(campaign, "rerun")
+                          }
+                          className="bg-blue-700 hover:bg-blue-800 text-white rounded-lg px-4 py-2 font-semibold"
+                        >
+                          ↻ Run Again
+                        </button>
                       </div>
                     </div>
                   </div>
