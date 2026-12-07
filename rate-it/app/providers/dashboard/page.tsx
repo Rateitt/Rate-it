@@ -41,6 +41,39 @@ const emptyPayoutDetails: PayoutDetails = {
   bank_account_number: "",
 };
 
+function VerificationBadge({
+  status,
+}: {
+  status: string | null | undefined;
+}) {
+  const normalized = (status || "pending").trim().toLowerCase();
+
+  if (normalized === "approved") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-800">
+        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-white">
+          ✓
+        </span>
+        Verified
+      </span>
+    );
+  }
+
+  if (normalized === "rejected") {
+    return (
+      <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800">
+        Rejected
+      </span>
+    );
+  }
+
+  return (
+    <span className="rounded-full bg-yellow-100 px-3 py-1 text-xs font-semibold text-yellow-800">
+      Pending verification
+    </span>
+  );
+}
+
 export default function ProviderDashboard() {
   const [provider, setProvider] = useState<Provider | null>(null);
   const [listings, setListings] = useState<Item[]>([]);
@@ -189,7 +222,6 @@ export default function ProviderDashboard() {
 
       setProvider(profile as Provider);
 
-      // Load the provider's saved payout destination.
       const { data: payoutDetailsData, error: payoutDetailsError } =
         await supabase
           .from("provider_payout_details")
@@ -574,7 +606,10 @@ export default function ProviderDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold">Provider Dashboard</h1>
-          <p className="text-gray-600">{provider.business_name}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <p className="text-gray-600">{provider.business_name}</p>
+            <VerificationBadge status={provider.verification_status} />
+          </div>
         </div>
         <button
           onClick={signOut}
@@ -591,11 +626,9 @@ export default function ProviderDashboard() {
           {provider.provider_type.replaceAll("_", " ")}
         </p>
         <p><strong>Email:</strong> {provider.email}</p>
-        <p>
-          <strong>Verification:</strong>{" "}
-          <span className="capitalize">
-            {provider.verification_status || "pending"}
-          </span>
+        <p className="flex flex-wrap items-center gap-2">
+          <strong>Verification:</strong>
+          <VerificationBadge status={provider.verification_status} />
         </p>
       </div>
 
@@ -654,15 +687,20 @@ export default function ProviderDashboard() {
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-semibold">{displayName(item)}</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold">{displayName(item)}</h3>
+                    <VerificationBadge status={item.verification_status} />
+                  </div>
+
                   {isPremiumActive(item) && (
                     <span className="rounded-full bg-yellow-400 px-3 py-1 text-sm font-bold text-yellow-950">
                       ★ PREMIUM
                     </span>
                   )}
                 </div>
+
                 <p className="text-sm text-gray-600">
-                  Status: {item.status || "Not specified"}
+                  Listing status: {item.status || "Not specified"}
                 </p>
                 <p className="break-all text-xs text-gray-400">
                   Listing ID: {item.id}
