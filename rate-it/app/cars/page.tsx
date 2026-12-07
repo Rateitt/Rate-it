@@ -24,11 +24,16 @@ type Vehicle = {
   fuel?: string;
   features?: string[];
   status?: string;
+  verification_status?: string;
   [key: string]: unknown;
 };
 
 function getText(value: unknown): string {
   return typeof value === "string" ? value.toLowerCase() : "";
+}
+
+function isVerified(car: Vehicle): boolean {
+  return getText(car.verification_status) === "approved";
 }
 
 function isPremiumActive(car: Vehicle): boolean {
@@ -169,6 +174,7 @@ export default function CarsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredCars.map((car) => {
             const premium = isPremiumActive(car);
+            const verified = isVerified(car);
 
             return (
               <article
@@ -192,9 +198,24 @@ export default function CarsPage() {
                     </span>
                   )}
 
-                  <h3 className="font-bold text-xl">
-                    {car.make} {car.model}
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-bold text-xl">
+                      {car.make} {car.model}
+                    </h3>
+
+                    {verified && (
+                      <span
+                        className="inline-flex items-center gap-1 text-blue-600 text-xs font-semibold"
+                        title="Verified car rental provider"
+                        aria-label="Verified car rental provider"
+                      >
+                        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                          ✓
+                        </span>
+                        Verified
+                      </span>
+                    )}
+                  </div>
 
                   <p className="text-gray-500 mt-2">
                     {car.year || "Year not specified"} ·{" "}
