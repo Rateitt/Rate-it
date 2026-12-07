@@ -26,6 +26,7 @@ type Transfer = {
   seats?: number;
   description?: string;
   status?: string;
+  verification_status?: string;
   premium_status?: unknown;
   subscription_status?: unknown;
   is_premium?: boolean;
@@ -38,6 +39,10 @@ type Transfer = {
 
 function getText(value: unknown): string {
   return typeof value === "string" ? value.toLowerCase() : "";
+}
+
+function isVerified(service: Transfer): boolean {
+  return getText(service.verification_status) === "approved";
 }
 
 function isPremiumActive(service: Transfer): boolean {
@@ -232,6 +237,7 @@ export default function TransfersPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredServices.map((service) => {
             const premium = isPremiumActive(service);
+            const verified = isVerified(service);
 
             return (
               <article
@@ -255,12 +261,27 @@ export default function TransfersPage() {
                     </span>
                   )}
 
-                  <h3 className="text-xl font-bold">
-                    {service.name ||
-                      service.service_name ||
-                      service.vehicle_type ||
-                      "Airport transfer"}
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-xl font-bold">
+                      {service.name ||
+                        service.service_name ||
+                        service.vehicle_type ||
+                        "Airport transfer"}
+                    </h3>
+
+                    {verified && (
+                      <span
+                        className="inline-flex items-center gap-1 text-blue-600 text-xs font-semibold"
+                        title="Verified airport transfer provider"
+                        aria-label="Verified airport transfer provider"
+                      >
+                        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                          ✓
+                        </span>
+                        Verified
+                      </span>
+                    )}
+                  </div>
 
                   <p className="text-gray-500 mt-3">
                     {service.airport ||
