@@ -22,6 +22,11 @@ function getValue(item: RecordData, keys: string[]): string {
   return "";
 }
 
+// Only approved property providers receive the blue verification badge.
+function isVerified(property: RecordData): boolean {
+  return getValue(property, ["verification_status"]).toLowerCase() === "approved";
+}
+
 function getImage(item: RecordData): string {
   return getValue(item, [
     "image_url",
@@ -320,6 +325,7 @@ export default function PropertiesPage() {
 
               const image = propertyImage(property);
               const premium = isPremiumActive(property);
+              const verified = isVerified(property);
 
               return (
                 <article
@@ -354,9 +360,24 @@ export default function PropertiesPage() {
                       </span>
                     )}
 
-                    <h3 className="text-xl font-bold mb-2">
-                      {name}
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <h3 className="text-xl font-bold">
+                        {name}
+                      </h3>
+
+                      {verified && (
+                        <span
+                          className="inline-flex items-center gap-1 text-blue-600 text-xs font-semibold"
+                          title="Verified property provider"
+                          aria-label="Verified property provider"
+                        >
+                          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                            ✓
+                          </span>
+                          Verified
+                        </span>
+                      )}
+                    </div>
 
                     <p className="text-gray-500 text-sm mb-3">
                       {location || "Location available on request"}
