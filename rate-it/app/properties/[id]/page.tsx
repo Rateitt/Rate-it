@@ -24,6 +24,7 @@ type Property = {
   max_guests?: number;
   amenities?: string[] | string;
   status?: string;
+  verification_status?: string;
   is_premium?: boolean;
   premium?: boolean;
   premium_status?: string;
@@ -39,6 +40,12 @@ type PropertyPhoto = {
   photo_url?: string;
   url?: string;
 };
+
+function isVerified(property: Property): boolean {
+  return (
+    (property.verification_status || "").toLowerCase() === "approved"
+  );
+}
 
 function isPremiumActive(property: Property): boolean {
   const status = (
@@ -131,6 +138,7 @@ export default function PropertyDetailsPage() {
 
   const currency = property?.currency || "UGX";
   const premiumActive = property ? isPremiumActive(property) : false;
+  const verified = property ? isVerified(property) : false;
 
   if (loading) {
     return (
@@ -179,6 +187,19 @@ export default function PropertyDetailsPage() {
       <section className="max-w-6xl mx-auto px-5 py-10">
         <div className="flex flex-wrap items-center gap-3 mb-3">
           <h1 className="text-3xl font-bold">{propertyName}</h1>
+
+          {verified && (
+            <span
+              className="inline-flex items-center gap-1 text-blue-600 text-sm font-semibold"
+              title="Verified property provider"
+              aria-label="Verified property provider"
+            >
+              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-600 text-white text-xs font-bold">
+                ✓
+              </span>
+              Verified
+            </span>
+          )}
 
           {premiumActive && (
             <span className="inline-flex items-center rounded-full bg-amber-100 text-amber-800 border border-amber-300 px-3 py-1 text-sm font-bold">
