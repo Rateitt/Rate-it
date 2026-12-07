@@ -21,12 +21,17 @@ type Vehicle = {
   fuel_type?: string;
   features?: string[] | string;
   status?: string;
+  verification_status?: string;
 };
 
 type VehiclePhoto = {
   id: string | number;
   image_url: string;
 };
+
+function isVerified(vehicle: Vehicle): boolean {
+  return (vehicle.verification_status || "").toLowerCase() === "approved";
+}
 
 export default function CarDetailsPage() {
   const params = useParams();
@@ -89,6 +94,7 @@ export default function CarDetailsPage() {
 
   const vehicleType = car.vehicle_type || car.type || "Vehicle";
   const fuel = car.fuel_type || "Not specified";
+  const verified = isVerified(car);
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -104,9 +110,24 @@ export default function CarDetailsPage() {
       </header>
 
       <section className="max-w-6xl mx-auto px-5 py-10">
-        <h1 className="text-3xl font-bold mb-3">
-          {car.make} {car.model}
-        </h1>
+        <div className="flex flex-wrap items-center gap-3 mb-3">
+          <h1 className="text-3xl font-bold">
+            {car.make} {car.model}
+          </h1>
+
+          {verified && (
+            <span
+              className="inline-flex items-center gap-1 text-blue-600 text-sm font-semibold"
+              title="Verified car rental provider"
+              aria-label="Verified car rental provider"
+            >
+              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-600 text-white text-xs font-bold">
+                ✓
+              </span>
+              Verified
+            </span>
+          )}
+        </div>
 
         <p className="text-gray-600 mb-7">
           {car.city}, {car.country}
