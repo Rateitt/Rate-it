@@ -29,12 +29,23 @@ type Review = {
   review_text: string | null;
 };
 
+type LoyaltyReward = {
+  id: string;
+  milestone_bookings: number;
+  discount_percent: number;
+  status: string;
+  created_at: string;
+  expires_at: string;
+  redeemed_at: string | null;
+};
+
 export default function CustomerDashboardPage() {
   const router = useRouter();
 
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedBooking, setSelectedBooking] =
@@ -97,6 +108,7 @@ export default function CustomerDashboardPage() {
       vehicleResult,
       transferResult,
       reviewResult,
+      rewardResult,
     ] = await Promise.all([
       supabase
         .from("bookings")
@@ -122,6 +134,12 @@ export default function CustomerDashboardPage() {
         .from("reviews")
         .select("*")
         .eq("customer_id", user.id),
+
+      supabase
+        .from("loyalty_rewards")
+        .select("*")
+        .eq("customer_id", user.id)
+        .order("milestone_bookings", { ascending: true }),
     ]);
 
     const errors = [
@@ -130,6 +148,7 @@ export default function CustomerDashboardPage() {
       vehicleResult.error,
       transferResult.error,
       reviewResult.error,
+      rewardResult.error,
     ].filter(Boolean);
 
     if (errors.length) {
@@ -216,6 +235,8 @@ export default function CustomerDashboardPage() {
     ]);
 
     setReviews((reviewResult.data || []) as Review[]);
+    setRewards((rewardResult.data || []) as LoyaltyReward[]);
+
     setLoading(false);
   }
 
@@ -237,6 +258,42 @@ export default function CustomerDashboardPage() {
         review.service_type === booking.serviceType
     );
   }
+
+  const completedBookings = bookings.filter(
+    (booking) => booking.status.toLowerCase() === "completed"
+  ).length;
+
+  const currentRewardPercent =
+    completedBookings >= 30
+      ? 10
+      : completedBookings >= 20
+        ? 7
+        : completedBookings >= 10
+          ? 5
+          : 0;
+
+  const nextMilestone =
+    (Math.floor(completedBookings / 10) + 1) * 10;
+
+  const progress =
+    completedBookings % 10;
+
+  const availableRewards = rewards.filter(
+    (reward) =>
+      reward.status === "available" &&
+      new Date(reward.expires_at).getTime() > Date.now()
+  );
+
+  const redeemedRewards = rewards.filter(
+    (reward) => reward.status === "redeemed"
+  );
+
+  const expiredRewards = rewards.filter(
+    (reward) =>
+      reward.status === "expired" ||
+      (reward.status === "available" &&
+        new Date(reward.expires_at).getTime() <= Date.now())
+  );
 
   async function submitReview() {
     if (!customer || !selectedBooking) return;
@@ -359,6 +416,163 @@ export default function CustomerDashboardPage() {
           </button>
         </div>
 
+        {/* RATE-IT LOYALTY REWARDS */}
+
+        <section style={styles.loyaltySection}>
+          <div style={styles.loyaltyHeader}>
+            <div>
+              <p style={styles.loyaltyEyebrow}>
+                RATE-IT REWARDS
+              </p>
+              <h2 style={styles.loyaltyTitle}>
+                Your Loyalty Rewards
+              </h2>
+              <p style={styles.loyaltyDescription}>
+                Complete bookings across hotels, homes, cars and
+                airport transfers to earn discounts.
+              </p>
+            </div>
+
+            <div style={styles.rewardPercent}>
+              <strong>{currentRewardPercent}%</strong>
+              <span>Reward level</span>
+            </div>
+          </div>
+
+          <div style={styles.loyaltyStats}>
+            <div style={styles.loyaltyStat}>
+              <strong>{completedBookings}</strong>
+              <span>Completed bookings</span>
+            </div>
+
+            <div style={styles.loyaltyStat}>
+              <strong>{availableRewards.length}</strong>
+              <span>Available vouchers</span>
+            </div>
+
+            <div style={styles.loyaltyStat}>
+              <strong>{nextMilestone}</strong>
+              <span>Next milestone</span>
+            </div>
+          </div>
+
+          <div style={styles.progressArea}>
+            <div style={styles.progressLabels}>
+              <strong>Your progress</strong>
+              <span>
+                {progress}/10 towards your next reward
+              </span>
+            </div>
+
+            <div style={styles.progressTrack}>
+              <div
+                style={{
+                  ...styles.progressFill,
+                  width: `${progress * 10}%`,
+                }}
+              />
+            </div>
+          </div>
+
+          <div style={styles.rewardTiers}>
+            <div style={styles.rewardTier}>
+              <strong>5%</strong>
+              <span>10 bookings</span>
+            </div>
+
+            <div style={styles.rewardTier}>
+              <strong>7%</strong>
+              <span>20 bookings</span>
+            </div>
+
+            <div style={styles.rewardTier}>
+              <strong>10%</strong>
+              <span>30+ bookings</span>
+            </div>
+          </div>
+
+          <div style={styles.voucherSection}>
+            <h3 style={styles.voucherHeading}>
+              My Loyalty Vouchers
+            </h3>
+
+            {availableRewards.length === 0 ? (
+              <div style={styles.noVoucher}>
+                <p style={{ margin: 0 }}>
+                  You don't have an available loyalty voucher yet.
+                </p>
+                <p style={styles.voucherHint}>
+                  Complete {Math.max(0, 10 - completedBookings)}
+                  {" more bookings to reach your first reward."}
+                </p>
+              </div>
+            ) : (
+              availableRewards.map((reward) => (
+                <article
+                  key={reward.id}
+                  style={styles.voucher}
+                >
+                  <div>
+                    <strong style={styles.voucherPercent}>
+                      {reward.discount_percent}% OFF
+                    </strong>
+                    <p style={styles.voucherText}>
+                      Earned after {reward.milestone_bookings}{" "}
+                      completed bookings
+                    </p>
+                    <p style={styles.voucherExpiry}>
+                      Expires:{" "}
+                      {new Date(reward.expires_at).toLocaleDateString()}
+                    </p>
+                  </div>
+
+                  <span style={styles.availableLabel}>
+                    Available
+                  </span>
+                </article>
+              ))
+            )}
+          </div>
+
+          {redeemedRewards.length > 0 && (
+            <div style={styles.voucherSection}>
+              <h3 style={styles.voucherHeading}>
+                Redeemed Vouchers
+              </h3>
+
+              {redeemedRewards.map((reward) => (
+                <p key={reward.id} style={styles.voucherHint}>
+                  {reward.discount_percent}% reward —{" "}
+                  {reward.milestone_bookings} bookings
+                </p>
+              ))}
+            </div>
+          )}
+
+          {expiredRewards.length > 0 && (
+            <div style={styles.voucherSection}>
+              <h3 style={styles.voucherHeading}>
+                Expired Vouchers
+              </h3>
+
+              {expiredRewards.map((reward) => (
+                <p key={reward.id} style={styles.voucherHint}>
+                  {reward.discount_percent}% reward — Expired
+                </p>
+              ))}
+            </div>
+          )}
+
+          <p style={styles.loyaltyNote}>
+            Only completed bookings count. Rewards cannot be
+            combined with other promotions. Vouchers are valid
+            for 90 days. Voucher redemption will be available
+            once the discount payment system is connected.
+          </p>
+        </section>
+
+        {/* EXISTING BOOKINGS */}
+
         <section style={styles.section}>
           <h2>My Bookings</h2>
 
@@ -428,6 +642,8 @@ export default function CustomerDashboardPage() {
             })
           )}
         </section>
+
+        {/* EXISTING REVIEW FORM */}
 
         {selectedBooking && (
           <section style={styles.reviewForm}>
@@ -503,6 +719,8 @@ export default function CustomerDashboardPage() {
         {message && !selectedBooking && (
           <p style={styles.success}>{message}</p>
         )}
+
+        {/* EXISTING REVIEWS */}
 
         <section style={styles.section}>
           <h2>My Reviews</h2>
@@ -693,5 +911,157 @@ const styles: Record<string, React.CSSProperties> = {
   success: {
     color: "#15803d",
     marginBottom: "20px",
+  },
+  loyaltySection: {
+    background: "white",
+    border: "1px solid #e5e7eb",
+    borderRadius: "16px",
+    padding: "25px",
+    marginBottom: "35px",
+    boxShadow: "0 4px 15px rgba(0,0,0,0.04)",
+  },
+  loyaltyHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "20px",
+  },
+  loyaltyEyebrow: {
+    color: "#2563eb",
+    fontSize: "12px",
+    fontWeight: 800,
+    letterSpacing: "1.5px",
+    margin: "0 0 8px",
+  },
+  loyaltyTitle: {
+    fontSize: "25px",
+    margin: "0 0 8px",
+  },
+  loyaltyDescription: {
+    color: "#666",
+    maxWidth: "550px",
+    lineHeight: 1.6,
+  },
+  rewardPercent: {
+    background: "#eff6ff",
+    color: "#1d4ed8",
+    borderRadius: "12px",
+    padding: "15px 25px",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    minWidth: "110px",
+  },
+  loyaltyStats: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+    gap: "12px",
+    marginTop: "25px",
+  },
+  loyaltyStat: {
+    background: "#f8fafc",
+    borderRadius: "10px",
+    padding: "16px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "6px",
+  },
+  progressArea: {
+    marginTop: "25px",
+  },
+  progressLabels: {
+    display: "flex",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: "8px",
+    fontSize: "14px",
+    marginBottom: "10px",
+  },
+  progressTrack: {
+    height: "12px",
+    background: "#e5e7eb",
+    borderRadius: "20px",
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    background: "#2563eb",
+    borderRadius: "20px",
+    transition: "width 0.3s ease",
+  },
+  rewardTiers: {
+    display: "grid",
+    gridTemplateColumns: "repeat(3, 1fr)",
+    gap: "10px",
+    marginTop: "22px",
+  },
+  rewardTier: {
+    background: "#f8fafc",
+    border: "1px solid #e5e7eb",
+    borderRadius: "10px",
+    padding: "14px 8px",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "5px",
+  },
+  voucherSection: {
+    marginTop: "25px",
+  },
+  voucherHeading: {
+    fontSize: "17px",
+    marginBottom: "12px",
+  },
+  noVoucher: {
+    background: "#f8fafc",
+    borderRadius: "10px",
+    padding: "16px",
+    color: "#555",
+  },
+  voucherHint: {
+    color: "#777",
+    fontSize: "13px",
+    margin: "8px 0 0",
+  },
+  voucher: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "12px",
+    border: "1px solid #bfdbfe",
+    background: "#eff6ff",
+    padding: "16px",
+    borderRadius: "10px",
+    marginBottom: "10px",
+  },
+  voucherPercent: {
+    color: "#1d4ed8",
+    fontSize: "22px",
+  },
+  voucherText: {
+    color: "#444",
+    fontSize: "14px",
+    margin: "6px 0",
+  },
+  voucherExpiry: {
+    color: "#666",
+    fontSize: "12px",
+    margin: 0,
+  },
+  availableLabel: {
+    color: "#15803d",
+    background: "#dcfce7",
+    padding: "6px 10px",
+    borderRadius: "20px",
+    fontSize: "12px",
+    fontWeight: 700,
+  },
+  loyaltyNote: {
+    color: "#777",
+    fontSize: "12px",
+    lineHeight: 1.6,
+    marginTop: "22px",
   },
 };
