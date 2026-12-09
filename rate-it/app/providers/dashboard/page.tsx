@@ -76,6 +76,8 @@ function VerificationBadge({
 
 export default function ProviderDashboard() {
   const [provider, setProvider] = useState<Provider | null>(null);
+  const [isHotelOwner, setIsHotelOwner] = useState(false);
+  const [hotelIds, setHotelIds] = useState<(string | number)[]>([]);
   const [listings, setListings] = useState<Item[]>([]);
   const [bookings, setBookings] = useState<Item[]>([]);
   const [commissions, setCommissions] = useState<Item[]>([]);
@@ -141,18 +143,21 @@ export default function ProviderDashboard() {
   }
 
   function bookingTable(type: string) {
+    if (type === "hotel") return "bookings";
     if (type === "car_rental") return "vehicle_bookings";
     if (type === "airport_transfer") return "transfer_bookings";
     return "property_bookings";
   }
 
   function bookingForeignKey(type: string) {
+    if (type === "hotel") return "hotel_id";
     if (type === "car_rental") return "vehicle_id";
     if (type === "airport_transfer") return "transfer_service_id";
     return "property_id";
   }
 
   function bookingTypeLabel(type: string) {
+    if (type === "hotel") return "Hotel";
     if (type === "car_rental") return "Car rental";
     if (type === "airport_transfer") return "Airport transfer";
     return "Property rental";
@@ -201,11 +206,13 @@ export default function ProviderDashboard() {
       if (authError) throw authError;
 
       if (!user) {
-        setMessage("Please sign in to access your provider dashboard.");
         setProvider(null);
+        setIsHotelOwner(false);
+        setMessage("Please sign in to access your provider dashboard.");
         return;
       }
 
+      // First check the existing provider accounts.
       const { data: profile, error: profileError } = await supabase
         .from("providers")
         .select("*")
@@ -214,13 +221,76 @@ export default function ProviderDashboard() {
 
       if (profileError) throw profileError;
 
+      // Hotel owners may not have a row in the providers table.
+      // Their hotel account is linked through hotels.user_id.
       if (!profile) {
-        setProvider(null);
-        setMessage("Your provider profile could not be found.");
+        const { data: hotelData, error: hotelError } = await supabase
+          .from("hotels")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false });
+
+        if (hotelError) throw hotelError;
+
+        if (!hotelData || hotelData.length === 0) {
+          setProvider(null);
+          setIsHotelOwner(false);
+          setHotelIds([]);
+          setMessage("Your provider or hotel-owner profile could not be found.");
+          return;
+        }
+
+        const firstHotel = hotelData[0];
+
+        const hotelProfile: Provider = {
+          id: String(firstHotel.id),
+          user_id: user.id,
+          business_name: firstHotel.hotel_name || "My Hotel",
+          provider_type: "hotel",
+          email: user.email || "",
+          verification_status:
+            firstHotel.verification_status ||
+            firstHotel.verification_status ||
+            "pending",
+        };
+
+        setProvider(hotelProfile);
+        setIsHotelOwner(true);
+        setHotelIds(hotelData.map((hotel: Item) => hotel.id));
+        setListings(hotelData);
+
+        // Hotel bookings are connected through bookings.hotel_id.
+        const ids = hotelData.map((hotel: Item) => hotel.id);
+
+        const { data: bookingData, error: bookingLoadError } =
+          await supabase
+            .from("bookings")
+            .select("*")
+            .in("hotel_id", ids)
+            .order("created_at", { ascending: false });
+
+        if (bookingLoadError) {
+          setBookings([]);
+          setBookingError(
+            `Unable to load hotel bookings: ${bookingLoadError.message}`
+          );
+        } else {
+          setBookings(bookingData || []);
+        }
+
+        // Hotels currently do not use the provider payout dashboard.
+        setPayoutDetails(emptyPayoutDetails);
+        setPayoutDetailsSaved(false);
+        setCommissions([]);
+        setPayouts([]);
+        setAvailability([]);
         return;
       }
 
+      // Existing non-hotel provider dashboard.
       setProvider(profile as Provider);
+      setIsHotelOwner(false);
+      setHotelIds([]);
 
       const { data: payoutDetailsData, error: payoutDetailsError } =
         await supabase
@@ -350,7 +420,7 @@ export default function ProviderDashboard() {
   async function savePayoutDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!provider) return;
+    if (!provider || isHotelOwner) return;
 
     setSaving(true);
     setMessage("");
@@ -428,7 +498,7 @@ export default function ProviderDashboard() {
   async function saveListing(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!provider) return;
+    if (!provider || isHotelOwner) return;
 
     setSaving(true);
     setMessage("");
@@ -510,27 +580,82 @@ export default function ProviderDashboard() {
     }
   }
 
-  async function updateBookingStatus(id: string | number, status: string) {
+  async function updateBookingStatus(
+    booking: Item,
+    newStatus: "confirmed" | "cancelled" | "completed"
+  ) {
     if (!provider) return;
 
     setMessage("");
 
     try {
-      const { error } = await supabase
+      const currentStatus = String(booking.status || "pending").toLowerCase();
+
+      // Only allow sensible booking status transitions.
+      if (newStatus === "confirmed" && currentStatus !== "pending") {
+        throw new Error("Only pending bookings can be confirmed.");
+      }
+
+      if (
+        newStatus === "completed" &&
+        currentStatus !== "confirmed"
+      ) {
+        throw new Error(
+          "Only confirmed bookings can be marked as completed."
+        );
+      }
+
+      if (
+        newStatus === "cancelled" &&
+        !["pending", "confirmed"].includes(currentStatus)
+      ) {
+        throw new Error(
+          "This booking can no longer be cancelled."
+        );
+      }
+
+      let updateQuery: any = supabase
         .from(bookingTable(provider.provider_type))
-        .update({ status })
-        .eq("id", id);
+        .update({ status: newStatus })
+        .eq("id", booking.id);
+
+      if (isHotelOwner) {
+        // Restrict hotel updates to hotels owned by the signed-in user.
+        updateQuery = updateQuery.in("hotel_id", hotelIds);
+      } else {
+        // Restrict provider updates to bookings attached to their listings.
+        const listingIds = listings.map((item) => item.id);
+
+        if (listingIds.length === 0) {
+          throw new Error("You do not have any listings to manage.");
+        }
+
+        updateQuery = updateQuery.in(
+          bookingForeignKey(provider.provider_type),
+          listingIds
+        );
+      }
+
+      const { error } = await updateQuery;
 
       if (error) throw error;
 
-      setMessage("Booking status updated.");
+      setMessage(
+        newStatus === "completed"
+          ? "Booking marked as completed. The customer can now submit a verified review."
+          : `Booking ${newStatus} successfully.`
+      );
+
       await loadDashboard();
     } catch (error: any) {
       setMessage(error.message || "Could not update booking.");
     }
   }
 
-  async function updateAvailability(id: string | number, isAvailable: boolean) {
+  async function updateAvailability(
+    id: string | number,
+    isAvailable: boolean
+  ) {
     setMessage("");
 
     try {
@@ -567,6 +692,7 @@ export default function ProviderDashboard() {
 
   function displayName(item: Item) {
     return (
+      item.hotel_name ||
       item.title ||
       item.service_name ||
       [item.make, item.model].filter(Boolean).join(" ") ||
@@ -590,27 +716,32 @@ export default function ProviderDashboard() {
     );
   }
 
-  const tabs = [
-    "overview",
-    "listings",
-    "add listing",
-    "bookings",
-    "availability",
-    "commissions",
-    "payouts",
-    "payout details",
-  ];
+  const tabs = isHotelOwner
+    ? ["overview", "listings", "bookings"]
+    : [
+        "overview",
+        "listings",
+        "add listing",
+        "bookings",
+        "availability",
+        "commissions",
+        "payouts",
+        "payout details",
+      ];
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Provider Dashboard</h1>
+          <h1 className="text-3xl font-bold">
+            {isHotelOwner ? "Hotel Dashboard" : "Provider Dashboard"}
+          </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <p className="text-gray-600">{provider.business_name}</p>
             <VerificationBadge status={provider.verification_status} />
           </div>
         </div>
+
         <button
           onClick={signOut}
           className="rounded-lg bg-gray-900 px-4 py-2 text-white"
@@ -620,12 +751,16 @@ export default function ProviderDashboard() {
       </div>
 
       <div className="rounded-xl border p-4">
-        <p><strong>Business:</strong> {provider.business_name}</p>
+        <p>
+          <strong>Business:</strong> {provider.business_name}
+        </p>
         <p>
           <strong>Provider type:</strong>{" "}
-          {provider.provider_type.replaceAll("_", " ")}
+          {bookingTypeLabel(provider.provider_type)}
         </p>
-        <p><strong>Email:</strong> {provider.email}</p>
+        <p>
+          <strong>Email:</strong> {provider.email}
+        </p>
         <p className="flex flex-wrap items-center gap-2">
           <strong>Verification:</strong>
           <VerificationBadge status={provider.verification_status} />
@@ -660,20 +795,39 @@ export default function ProviderDashboard() {
             <p className="text-gray-500">Total listings</p>
             <p className="text-3xl font-bold">{listings.length}</p>
           </div>
+
           <div className="rounded-xl border p-5">
             <p className="text-gray-500">Total bookings</p>
             <p className="text-3xl font-bold">{bookings.length}</p>
           </div>
+
+          {!isHotelOwner && (
+            <div className="rounded-xl border p-5">
+              <p className="text-gray-500">Payout records</p>
+              <p className="text-3xl font-bold">{payouts.length}</p>
+            </div>
+          )}
+
           <div className="rounded-xl border p-5">
-            <p className="text-gray-500">Payout records</p>
-            <p className="text-3xl font-bold">{payouts.length}</p>
+            <p className="text-gray-500">Completed bookings</p>
+            <p className="text-3xl font-bold">
+              {
+                bookings.filter(
+                  (booking) =>
+                    String(booking.status || "").toLowerCase() === "completed"
+                ).length
+              }
+            </p>
           </div>
         </section>
       )}
 
       {activeTab === "listings" && (
         <section className="space-y-3">
-          <h2 className="text-xl font-bold">My Listings</h2>
+          <h2 className="text-xl font-bold">
+            {isHotelOwner ? "My Hotels" : "My Listings"}
+          </h2>
+
           {listings.length === 0 ? (
             <p>You have not added any listings yet.</p>
           ) : (
@@ -689,7 +843,12 @@ export default function ProviderDashboard() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold">{displayName(item)}</h3>
-                    <VerificationBadge status={item.verification_status} />
+                    <VerificationBadge
+                      status={
+                        item.verification_status ||
+                        item.verification_status
+                      }
+                    />
                   </div>
 
                   {isPremiumActive(item) && (
@@ -702,6 +861,7 @@ export default function ProviderDashboard() {
                 <p className="text-sm text-gray-600">
                   Listing status: {item.status || "Not specified"}
                 </p>
+
                 <p className="break-all text-xs text-gray-400">
                   Listing ID: {item.id}
                 </p>
@@ -711,9 +871,10 @@ export default function ProviderDashboard() {
         </section>
       )}
 
-      {activeTab === "add listing" && (
+      {activeTab === "add listing" && !isHotelOwner && (
         <section className="rounded-xl border p-5">
           <h2 className="mb-4 text-xl font-bold">Add a New Listing</h2>
+
           <form onSubmit={saveListing} className="space-y-3">
             {provider.provider_type === "property_rental" && (
               <>
@@ -723,12 +884,14 @@ export default function ProviderDashboard() {
                 <input required placeholder="Country" className="w-full rounded border p-3" value={property.country} onChange={(e) => setProperty({ ...property, country: e.target.value })} />
                 <input required placeholder="City" className="w-full rounded border p-3" value={property.city} onChange={(e) => setProperty({ ...property, city: e.target.value })} />
                 <input required placeholder="Full address" className="w-full rounded border p-3" value={property.address} onChange={(e) => setProperty({ ...property, address: e.target.value })} />
+
                 <div className="grid grid-cols-2 gap-3">
                   <input required type="number" min="0" placeholder="Bedrooms" className="rounded border p-3" value={property.bedrooms} onChange={(e) => setProperty({ ...property, bedrooms: e.target.value })} />
                   <input required type="number" min="0" placeholder="Bathrooms" className="rounded border p-3" value={property.bathrooms} onChange={(e) => setProperty({ ...property, bathrooms: e.target.value })} />
                   <input required type="number" min="1" placeholder="Maximum guests" className="rounded border p-3" value={property.max_guests} onChange={(e) => setProperty({ ...property, max_guests: e.target.value })} />
                   <input required type="number" min="1" placeholder="Price per night" className="rounded border p-3" value={property.price_per_night} onChange={(e) => setProperty({ ...property, price_per_night: e.target.value })} />
                 </div>
+
                 <input required placeholder="Currency e.g. UGX" className="w-full rounded border p-3" value={property.currency} onChange={(e) => setProperty({ ...property, currency: e.target.value })} />
                 <input placeholder="Amenities separated by commas" className="w-full rounded border p-3" value={property.amenities} onChange={(e) => setProperty({ ...property, amenities: e.target.value })} />
               </>
@@ -741,12 +904,14 @@ export default function ProviderDashboard() {
                 <input required type="number" placeholder="Year" className="w-full rounded border p-3" value={vehicle.year} onChange={(e) => setVehicle({ ...vehicle, year: e.target.value })} />
                 <input required placeholder="Vehicle type" className="w-full rounded border p-3" value={vehicle.vehicle_type} onChange={(e) => setVehicle({ ...vehicle, vehicle_type: e.target.value })} />
                 <input required placeholder="Registration number" className="w-full rounded border p-3" value={vehicle.registration_number} onChange={(e) => setVehicle({ ...vehicle, registration_number: e.target.value })} />
+
                 <div className="grid grid-cols-2 gap-3">
                   <input required type="number" min="1" placeholder="Seats" className="rounded border p-3" value={vehicle.seats} onChange={(e) => setVehicle({ ...vehicle, seats: e.target.value })} />
                   <input required placeholder="Transmission" className="rounded border p-3" value={vehicle.transmission} onChange={(e) => setVehicle({ ...vehicle, transmission: e.target.value })} />
                   <input required placeholder="Fuel type" className="rounded border p-3" value={vehicle.fuel_type} onChange={(e) => setVehicle({ ...vehicle, fuel_type: e.target.value })} />
                   <input required placeholder="Country" className="rounded border p-3" value={vehicle.country} onChange={(e) => setVehicle({ ...vehicle, country: e.target.value })} />
                 </div>
+
                 <input required placeholder="City" className="w-full rounded border p-3" value={vehicle.city} onChange={(e) => setVehicle({ ...vehicle, city: e.target.value })} />
                 <input required placeholder="Pickup location" className="w-full rounded border p-3" value={vehicle.pickup_location} onChange={(e) => setVehicle({ ...vehicle, pickup_location: e.target.value })} />
                 <input required type="number" min="1" placeholder="Price per day" className="w-full rounded border p-3" value={vehicle.price_per_day} onChange={(e) => setVehicle({ ...vehicle, price_per_day: e.target.value })} />
@@ -789,6 +954,7 @@ export default function ProviderDashboard() {
                 {bookingTypeLabel(provider.provider_type)} bookings
               </p>
             </div>
+
             <button
               onClick={loadDashboard}
               className="rounded-lg border px-4 py-2 text-sm font-semibold"
@@ -799,7 +965,9 @@ export default function ProviderDashboard() {
 
           {bookingError && (
             <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
-              <p className="font-semibold">Booking records could not be loaded.</p>
+              <p className="font-semibold">
+                Booking records could not be loaded.
+              </p>
               <p className="mt-1 text-sm">{bookingError}</p>
             </div>
           )}
@@ -807,49 +975,150 @@ export default function ProviderDashboard() {
           {!bookingError && bookings.length === 0 ? (
             <p>No bookings found for your listings.</p>
           ) : (
-            bookings.map((booking) => (
-              <div key={booking.id} className="space-y-2 rounded-xl border p-4">
-                <p><strong>Booking:</strong> {booking.id}</p>
-                <p><strong>Status:</strong> {booking.status || "Pending"}</p>
-                <p><strong>Payment:</strong> {booking.payment_status || "Not specified"}</p>
-                <p>
-                  <strong>Amount:</strong>{" "}
-                  {money(
-                    booking.total_price || booking.total_amount || booking.price,
-                    booking.currency
+            bookings.map((booking) => {
+              const status = String(
+                booking.status || "pending"
+              ).toLowerCase();
+
+              const canConfirm = status === "pending";
+              const canComplete = status === "confirmed";
+              const canCancel = ["pending", "confirmed"].includes(status);
+
+              return (
+                <div
+                  key={booking.id}
+                  className="space-y-2 rounded-xl border p-4"
+                >
+                  <p>
+                    <strong>Booking:</strong> {booking.id}
+                  </p>
+
+                  {isHotelOwner && (
+                    <p>
+                      <strong>Hotel:</strong>{" "}
+                      {listings.find(
+                        (hotel) => String(hotel.id) === String(booking.hotel_id)
+                      )?.hotel_name || booking.hotel_id}
+                    </p>
                   )}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => updateBookingStatus(booking.id, "confirmed")}
-                    className="rounded bg-green-700 px-3 py-2 text-white"
-                  >
-                    Confirm
-                  </button>
-                  <button
-                    onClick={() => updateBookingStatus(booking.id, "cancelled")}
-                    className="rounded bg-red-700 px-3 py-2 text-white"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => updateBookingStatus(booking.id, "completed")}
-                    className="rounded bg-gray-700 px-3 py-2 text-white"
-                  >
-                    Complete
-                  </button>
+
+                  <p>
+                    <strong>Customer:</strong>{" "}
+                    {booking.customer_name || "Not provided"}
+                  </p>
+
+                  <p>
+                    <strong>Customer email:</strong>{" "}
+                    {booking.customer_email || "Not provided"}
+                  </p>
+
+                  <p>
+                    <strong>Status:</strong>{" "}
+                    <span className="capitalize">{status}</span>
+                  </p>
+
+                  <p>
+                    <strong>Payment:</strong>{" "}
+                    {booking.payment_status || "Not specified"}
+                  </p>
+
+                  <p>
+                    <strong>Amount:</strong>{" "}
+                    {money(
+                      booking.total_price ||
+                        booking.total_amount ||
+                        booking.price,
+                      booking.currency
+                    )}
+                  </p>
+
+                  {booking.check_in && (
+                    <p>
+                      <strong>Check-in:</strong> {booking.check_in}
+                    </p>
+                  )}
+
+                  {booking.check_out && (
+                    <p>
+                      <strong>Check-out:</strong> {booking.check_out}
+                    </p>
+                  )}
+
+                  {booking.pickup_date && (
+                    <p>
+                      <strong>Pickup date:</strong> {booking.pickup_date}
+                    </p>
+                  )}
+
+                  {booking.special_request && (
+                    <p>
+                      <strong>Special request:</strong>{" "}
+                      {booking.special_request}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    {canConfirm && (
+                      <button
+                        onClick={() =>
+                          updateBookingStatus(booking, "confirmed")
+                        }
+                        className="rounded bg-green-700 px-3 py-2 text-white"
+                      >
+                        Confirm
+                      </button>
+                    )}
+
+                    {canCancel && (
+                      <button
+                        onClick={() =>
+                          updateBookingStatus(booking, "cancelled")
+                        }
+                        className="rounded bg-red-700 px-3 py-2 text-white"
+                      >
+                        Cancel
+                      </button>
+                    )}
+
+                    {canComplete && (
+                      <button
+                        onClick={() =>
+                          updateBookingStatus(booking, "completed")
+                        }
+                        className="rounded bg-gray-700 px-3 py-2 text-white"
+                      >
+                        Mark as Completed
+                      </button>
+                    )}
+
+                    {status === "completed" && (
+                      <span className="rounded bg-green-100 px-3 py-2 text-sm font-semibold text-green-800">
+                        Completed — eligible for customer review
+                      </span>
+                    )}
+
+                    {status === "cancelled" && (
+                      <span className="rounded bg-red-100 px-3 py-2 text-sm font-semibold text-red-800">
+                        Cancelled
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </section>
       )}
 
-      {activeTab === "availability" && (
+      {activeTab === "availability" && !isHotelOwner && (
         <section className="space-y-3">
           <h2 className="text-xl font-bold">Property Availability</h2>
+
           {provider.provider_type !== "property_rental" ? (
-            <p>Availability management for this provider type will be handled separately.</p>
+            <p>
+              Availability management for this provider type will be handled
+              separately.
+            </p>
           ) : availability.length === 0 ? (
             <p>No property availability records found yet.</p>
           ) : (
@@ -859,14 +1128,24 @@ export default function ProviderDashboard() {
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
               >
                 <div>
-                  <p><strong>Date:</strong> {item.available_date}</p>
-                  <p><strong>Available:</strong> {item.is_available ? "Yes" : "No"}</p>
+                  <p>
+                    <strong>Date:</strong> {item.available_date}
+                  </p>
+                  <p>
+                    <strong>Available:</strong>{" "}
+                    {item.is_available ? "Yes" : "No"}
+                  </p>
                   {item.price_override != null && (
-                    <p><strong>Price override:</strong> {item.price_override}</p>
+                    <p>
+                      <strong>Price override:</strong> {item.price_override}
+                    </p>
                   )}
                 </div>
+
                 <button
-                  onClick={() => updateAvailability(item.id, !item.is_available)}
+                  onClick={() =>
+                    updateAvailability(item.id, !item.is_available)
+                  }
                   className="rounded-lg bg-blue-700 px-3 py-2 text-white"
                 >
                   Mark {item.is_available ? "Unavailable" : "Available"}
@@ -877,38 +1156,73 @@ export default function ProviderDashboard() {
         </section>
       )}
 
-      {activeTab === "commissions" && (
+      {activeTab === "commissions" && !isHotelOwner && (
         <section className="space-y-3">
           <h2 className="text-xl font-bold">Commissions</h2>
+
           {commissions.length === 0 ? (
             <p>No commission records found.</p>
           ) : (
             commissions.map((item) => (
               <div key={item.id} className="rounded-xl border p-4">
-                <p><strong>Booking amount:</strong> {money(item.booking_amount, item.currency)}</p>
-                <p><strong>Commission rate:</strong> {item.booking_rate ?? "—"}%</p>
-                <p><strong>Commission:</strong> {money(item.commission_amount, item.currency)}</p>
-                <p><strong>Status:</strong> {item.status || "Not specified"}</p>
+                <p>
+                  <strong>Booking amount:</strong>{" "}
+                  {money(item.booking_amount, item.currency)}
+                </p>
+                <p>
+                  <strong>Commission rate:</strong>{" "}
+                  {item.booking_rate ?? "—"}%
+                </p>
+                <p>
+                  <strong>Commission:</strong>{" "}
+                  {money(item.commission_amount, item.currency)}
+                </p>
+                <p>
+                  <strong>Status:</strong> {item.status || "Not specified"}
+                </p>
               </div>
             ))
           )}
         </section>
       )}
 
-      {activeTab === "payouts" && (
+      {activeTab === "payouts" && !isHotelOwner && (
         <section className="space-y-3">
           <h2 className="text-xl font-bold">Provider Payout History</h2>
+
           {payouts.length === 0 ? (
             <p>No payout records found.</p>
           ) : (
             payouts.map((item) => (
               <div key={item.id} className="space-y-3 rounded-xl border p-4">
-                <p><strong>Amount:</strong> {money(item.amount, item.currency)}</p>
-                <p><strong>Payment method:</strong> {item.payout_method || "Not specified"}</p>
-                <p><strong>Status:</strong> <span className="capitalize">{item.status || "Not specified"}</span></p>
-                <p><strong>Payout reference:</strong> {item.payout_reference || "Not yet provided"}</p>
-                <p><strong>Date requested:</strong> {formatDate(item.requested_at)}</p>
-                <p><strong>Date paid:</strong> {item.paid_at ? formatDate(item.paid_at) : "Not yet paid"}</p>
+                <p>
+                  <strong>Amount:</strong> {money(item.amount, item.currency)}
+                </p>
+                <p>
+                  <strong>Payment method:</strong>{" "}
+                  {item.payout_method || "Not specified"}
+                </p>
+                <p>
+                  <strong>Status:</strong>{" "}
+                  <span className="capitalize">
+                    {item.status || "Not specified"}
+                  </span>
+                </p>
+                <p>
+                  <strong>Payout reference:</strong>{" "}
+                  {item.payout_reference || "Not yet provided"}
+                </p>
+                <p>
+                  <strong>Date requested:</strong>{" "}
+                  {formatDate(item.requested_at)}
+                </p>
+                <p>
+                  <strong>Date paid:</strong>{" "}
+                  {item.paid_at
+                    ? formatDate(item.paid_at)
+                    : "Not yet paid"}
+                </p>
+
                 <div>
                   <strong>Admin notes:</strong>
                   <p className="mt-1 whitespace-pre-wrap text-gray-600">
@@ -921,7 +1235,7 @@ export default function ProviderDashboard() {
         </section>
       )}
 
-      {activeTab === "payout details" && (
+      {activeTab === "payout details" && !isHotelOwner && (
         <section className="max-w-2xl space-y-4 rounded-xl border p-5">
           <div>
             <h2 className="text-xl font-bold">Payout Details</h2>
@@ -933,7 +1247,8 @@ export default function ProviderDashboard() {
 
           {payoutDetailsSaved && (
             <p className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-              Payout details have been saved. Verification may still be pending.
+              Payout details have been saved. Verification may still be
+              pending.
             </p>
           )}
 
@@ -942,6 +1257,7 @@ export default function ProviderDashboard() {
               <label className="mb-1 block font-semibold">
                 Payout method
               </label>
+
               <select
                 required
                 className="w-full rounded border p-3"
@@ -964,6 +1280,7 @@ export default function ProviderDashboard() {
                   <label className="mb-1 block font-semibold">
                     Mobile money network
                   </label>
+
                   <select
                     required
                     className="w-full rounded border p-3"
@@ -986,6 +1303,7 @@ export default function ProviderDashboard() {
                   <label className="mb-1 block font-semibold">
                     Mobile money phone number
                   </label>
+
                   <input
                     required
                     type="tel"
