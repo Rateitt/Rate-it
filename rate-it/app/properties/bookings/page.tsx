@@ -24,6 +24,8 @@ type PropertyBooking = {
   created_at?: string | null;
 };
 
+type BookingStatus = "confirmed" | "cancelled" | "completed";
+
 export default function PropertyBookingsPage() {
   const [bookings, setBookings] = useState<PropertyBooking[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
@@ -49,7 +51,6 @@ export default function PropertyBookingsPage() {
 
       if (userError || !user) {
         setError("Please sign in to view your property bookings.");
-        setLoading(false);
         return;
       }
 
@@ -63,7 +64,6 @@ export default function PropertyBookingsPage() {
 
       if (!provider) {
         setError("Your provider profile could not be found.");
-        setLoading(false);
         return;
       }
 
@@ -79,7 +79,6 @@ export default function PropertyBookingsPage() {
 
       if (ownedProperties.length === 0) {
         setBookings([]);
-        setLoading(false);
         return;
       }
 
@@ -95,9 +94,11 @@ export default function PropertyBookingsPage() {
 
       setBookings((bookingRows || []) as PropertyBooking[]);
     } catch (err: unknown) {
-      const errorMessage =
-        err instanceof Error ? err.message : "Could not load property bookings.";
-      setError(errorMessage);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load property bookings."
+      );
     } finally {
       setLoading(false);
     }
@@ -105,7 +106,8 @@ export default function PropertyBookingsPage() {
 
   async function updateBookingStatus(
     bookingId: string | number,
-    status: "confirmed" | "cancelled"
+    propertyId: string | number,
+    status: BookingStatus
   ) {
     setUpdatingId(bookingId);
     setError("");
@@ -115,7 +117,8 @@ export default function PropertyBookingsPage() {
       const { error: updateError } = await supabase
         .from("property_bookings")
         .update({ status })
-        .eq("id", bookingId);
+        .eq("id", bookingId)
+        .eq("property_id", propertyId);
 
       if (updateError) throw updateError;
 
@@ -125,15 +128,21 @@ export default function PropertyBookingsPage() {
         )
       );
 
-      setMessage(
-        status === "confirmed"
-          ? "Booking confirmed successfully."
-          : "Booking cancelled successfully."
-      );
+      if (status === "confirmed") {
+        setMessage("Booking confirmed successfully.");
+      } else if (status === "completed") {
+        setMessage(
+          "Booking marked as completed. The customer can now submit a review."
+        );
+      } else {
+        setMessage("Booking cancelled successfully.");
+      }
     } catch (err: unknown) {
-      const errorMessage =
-        err instanceof Error ? err.message : "Could not update this booking.";
-      setError(errorMessage);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not update this booking."
+      );
     } finally {
       setUpdatingId(null);
     }
@@ -141,8 +150,9 @@ export default function PropertyBookingsPage() {
 
   function propertyName(propertyId: string | number) {
     return (
-      properties.find((property) => String(property.id) === String(propertyId))
-        ?.title || "Property"
+      properties.find(
+        (property) => String(property.id) === String(propertyId)
+      )?.title || "Property"
     );
   }
 
@@ -166,6 +176,8 @@ export default function PropertyBookingsPage() {
     switch ((status || "pending").toLowerCase()) {
       case "confirmed":
         return "bg-green-100 text-green-800";
+      case "completed":
+        return "bg-blue-100 text-blue-800";
       case "cancelled":
         return "bg-red-100 text-red-800";
       default:
@@ -257,6 +269,7 @@ export default function PropertyBookingsPage() {
           <div className="space-y-4">
             {bookings.map((booking) => {
               const status = (booking.status || "pending").toLowerCase();
+              const isUpdating = updatingId === booking.id;
 
               return (
                 <section
@@ -319,9 +332,9 @@ export default function PropertyBookingsPage() {
                     </div>
 
                     <div>
-                      <p className="text-gray-500">Payment arrangement</p>
-                      <p className="mt-1 font-semibold text-gray-900">
-                        Pay at property
+                      <p className="text-gray-500">Payment status</p>
+                      <p className="mt-1 font-semibold capitalize text-gray-900">
+                        {booking.payment_status || "Not provided"}
                       </p>
                     </div>
                   </div>
@@ -343,33 +356,59 @@ export default function PropertyBookingsPage() {
                     </p>
                   )}
 
-                  {status !== "cancelled" && (
+                  {status !== "cancelled" && status !== "completed" && (
                     <div className="mt-5 flex flex-wrap gap-3 border-t pt-4">
-                      {status !== "confirmed" && (
+                      {status === "pending" && (
                         <button
                           onClick={() =>
-                            updateBookingStatus(booking.id, "confirmed")
+                            updateBookingStatus(
+                              booking.id,
+                              booking.property_id,
+                              "confirmed"
+                            )
                           }
-                          disabled={updatingId === booking.id}
+                          disabled={isUpdating}
                           className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-50"
                         >
-                          {updatingId === booking.id
-                            ? "Updating..."
-                            : "Confirm booking"}
+                          {isUpdating ? "Updating..." : "Confirm booking"}
+                        </button>
+                      )}
+
+                      {status === "confirmed" && (
+                        <button
+                          onClick={() =>
+                            updateBookingStatus(
+                              booking.id,
+                              booking.property_id,
+                              "completed"
+                            )
+                          }
+                          disabled={isUpdating}
+                          className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                        >
+                          {isUpdating ? "Updating..." : "Mark as Completed"}
                         </button>
                       )}
 
                       <button
                         onClick={() =>
-                          updateBookingStatus(booking.id, "cancelled")
+                          updateBookingStatus(
+                            booking.id,
+                            booking.property_id,
+                            "cancelled"
+                          )
                         }
-                        disabled={updatingId === booking.id}
+                        disabled={isUpdating}
                         className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                       >
-                        {updatingId === booking.id
-                          ? "Updating..."
-                          : "Cancel booking"}
+                        {isUpdating ? "Updating..." : "Cancel booking"}
                       </button>
+                    </div>
+                  )}
+
+                  {status === "completed" && (
+                    <div className="mt-5 rounded-lg bg-blue-50 p-3 text-sm font-medium text-blue-800">
+                      This booking is completed. The customer can now submit a review.
                     </div>
                   )}
                 </section>
