@@ -23,6 +23,17 @@ type Provider = {
   verification_status: string;
 };
 
+type ProviderNotification = {
+  id: string;
+  recipient_user_id: string;
+  booking_id: string;
+  service_type: string;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+};
+
 type PayoutDetails = {
   payout_method: string;
   mobile_money_network: string;
@@ -83,14 +94,21 @@ export default function ProviderDashboard() {
   const [commissions, setCommissions] = useState<Item[]>([]);
   const [payouts, setPayouts] = useState<Item[]>([]);
   const [availability, setAvailability] = useState<Item[]>([]);
+  const [notifications, setNotifications] = useState<ProviderNotification[]>([]);
   const [activeTab, setActiveTab] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [markingNotification, setMarkingNotification] = useState(false);
   const [message, setMessage] = useState("");
   const [bookingError, setBookingError] = useState("");
+  const [notificationError, setNotificationError] = useState("");
   const [payoutDetails, setPayoutDetails] =
     useState<PayoutDetails>(emptyPayoutDetails);
   const [payoutDetailsSaved, setPayoutDetailsSaved] = useState(false);
+
+  const unreadNotifications = notifications.filter(
+    (notification) => !notification.is_read
+  ).length;
 
   const [property, setProperty] = useState({
     title: "",
@@ -192,6 +210,80 @@ export default function ProviderDashboard() {
     );
   }
 
+  async function loadNotifications(userId: string) {
+    const { data, error } = await supabase
+      .from("provider_notifications")
+      .select("*")
+      .eq("recipient_user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setNotifications([]);
+      setNotificationError(error.message);
+      return;
+    }
+
+    setNotifications((data || []) as ProviderNotification[]);
+    setNotificationError("");
+  }
+
+  async function markNotificationRead(id: string) {
+    setMarkingNotification(true);
+    setMessage("");
+
+    try {
+      const { error } = await supabase
+        .from("provider_notifications")
+        .update({ is_read: true })
+        .eq("id", id);
+
+      if (error) throw error;
+
+      setNotifications((current) =>
+        current.map((notification) =>
+          notification.id === id
+            ? { ...notification, is_read: true }
+            : notification
+        )
+      );
+    } catch (error: any) {
+      setMessage(error.message || "Could not update notification.");
+    } finally {
+      setMarkingNotification(false);
+    }
+  }
+
+  async function markAllNotificationsRead() {
+    if (unreadNotifications === 0) return;
+
+    setMarkingNotification(true);
+    setMessage("");
+
+    try {
+      const unreadIds = notifications
+        .filter((notification) => !notification.is_read)
+        .map((notification) => notification.id);
+
+      const { error } = await supabase
+        .from("provider_notifications")
+        .update({ is_read: true })
+        .in("id", unreadIds);
+
+      if (error) throw error;
+
+      setNotifications((current) =>
+        current.map((notification) => ({
+          ...notification,
+          is_read: true,
+        }))
+      );
+    } catch (error: any) {
+      setMessage(error.message || "Could not mark notifications as read.");
+    } finally {
+      setMarkingNotification(false);
+    }
+  }
+
   async function loadDashboard() {
     setLoading(true);
     setMessage("");
@@ -208,9 +300,12 @@ export default function ProviderDashboard() {
       if (!user) {
         setProvider(null);
         setIsHotelOwner(false);
+        setNotifications([]);
         setMessage("Please sign in to access your provider dashboard.");
         return;
       }
+
+      await loadNotifications(user.id);
 
       const { data: profile, error: profileError } = await supabase
         .from("providers")
@@ -246,9 +341,7 @@ export default function ProviderDashboard() {
           provider_type: "hotel",
           email: user.email || "",
           verification_status:
-            firstHotel.verification_status ||
-            firstHotel.verification_status ||
-            "pending",
+            firstHotel.verification_status || "pending",
         };
 
         setProvider(hotelProfile);
@@ -708,12 +801,13 @@ export default function ProviderDashboard() {
   }
 
   const tabs = isHotelOwner
-    ? ["overview", "listings", "bookings"]
+    ? ["overview", "listings", "bookings", "notifications"]
     : [
         "overview",
         "listings",
         "add listing",
         "bookings",
+        "notifications",
         "availability",
         "commissions",
         "payouts",
@@ -775,7 +869,9 @@ export default function ProviderDashboard() {
                 : "bg-gray-100 text-gray-800"
             }`}
           >
-            {tab}
+            {tab === "notifications"
+              ? `Notifications${unreadNotifications > 0 ? ` (${unreadNotifications})` : ""}`
+              : tab}
           </button>
         ))}
       </nav>
@@ -810,6 +906,146 @@ export default function ProviderDashboard() {
               }
             </p>
           </div>
+
+          <div className="rounded-xl border p-5">
+            <p className="text-gray-500">Unread notifications</p>
+            <p className="text-3xl font-bold">{unreadNotifications}</p>
+            <button
+              onClick={() => setActiveTab("notifications")}
+              className="mt-2 text-sm font-semibold text-blue-700"
+            >
+              View notifications
+            </button>
+          </div>
+        </section>
+      )}
+
+      {activeTab === "notifications" && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold">Notifications</h2>
+              <p className="text-sm text-gray-600">
+                New booking alerts for your business.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={loadDashboard}
+                className="rounded-lg border px-4 py-2 text-sm font-semibold"
+              >
+                Refresh
+              </button>
+
+              <button
+                onClick={markAllNotificationsRead}
+                disabled={
+                  markingNotification || unreadNotifications === 0
+                }
+                className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                Mark all as read
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border p-4">
+              <p className="text-sm text-gray-500">Total notifications</p>
+              <p className="text-2xl font-bold">{notifications.length}</p>
+            </div>
+
+            <div className="rounded-xl border p-4">
+              <p className="text-sm text-gray-500">Unread</p>
+              <p className="text-2xl font-bold">{unreadNotifications}</p>
+            </div>
+
+            <div className="rounded-xl border p-4">
+              <p className="text-sm text-gray-500">Read</p>
+              <p className="text-2xl font-bold">
+                {notifications.length - unreadNotifications}
+              </p>
+            </div>
+          </div>
+
+          {notificationError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+              <p className="font-semibold">
+                Notifications could not be loaded.
+              </p>
+              <p className="mt-1 text-sm">{notificationError}</p>
+            </div>
+          )}
+
+          {!notificationError && notifications.length === 0 && (
+            <div className="rounded-xl border p-8 text-center">
+              <p className="text-lg font-semibold">No notifications yet</p>
+              <p className="mt-1 text-sm text-gray-500">
+                New booking notifications will appear here when customers
+                book one of your listings.
+              </p>
+            </div>
+          )}
+
+          {notifications.map((notification) => (
+            <div
+              key={notification.id}
+              className={`rounded-xl border p-4 ${
+                notification.is_read
+                  ? "bg-white"
+                  : "border-blue-300 bg-blue-50"
+              }`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-bold">{notification.title}</h3>
+
+                    {!notification.is_read && (
+                      <span className="rounded-full bg-blue-700 px-2 py-1 text-xs font-bold text-white">
+                        NEW
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="mt-2 text-gray-700">
+                    {notification.message}
+                  </p>
+
+                  <p className="mt-2 text-sm text-gray-600">
+                    <strong>Service:</strong>{" "}
+                    {bookingTypeLabel(notification.service_type)}
+                  </p>
+
+                  <p className="break-all text-sm text-gray-600">
+                    <strong>Booking reference:</strong>{" "}
+                    {notification.booking_id}
+                  </p>
+
+                  <p className="mt-1 text-xs text-gray-500">
+                    {formatDate(notification.created_at)}
+                  </p>
+                </div>
+
+                {!notification.is_read && (
+                  <button
+                    onClick={() => markNotificationRead(notification.id)}
+                    disabled={markingNotification}
+                    className="rounded-lg border border-blue-700 px-3 py-2 text-sm font-semibold text-blue-700 disabled:opacity-50"
+                  >
+                    Mark as read
+                  </button>
+                )}
+
+                {notification.is_read && (
+                  <span className="text-sm font-semibold text-green-700">
+                    Read
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
         </section>
       )}
 
@@ -835,10 +1071,7 @@ export default function ProviderDashboard() {
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold">{displayName(item)}</h3>
                     <VerificationBadge
-                      status={
-                        item.verification_status ||
-                        item.verification_status
-                      }
+                      status={item.verification_status}
                     />
                   </div>
 
