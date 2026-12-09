@@ -41,10 +41,15 @@ type PropertyPhoto = {
   url?: string;
 };
 
+type Review = {
+  id: string;
+  rating: number;
+  review_text: string | null;
+  created_at: string;
+};
+
 function isVerified(property: Property): boolean {
-  return (
-    (property.verification_status || "").toLowerCase() === "approved"
-  );
+  return (property.verification_status || "").toLowerCase() === "approved";
 }
 
 function isPremiumActive(property: Property): boolean {
@@ -82,7 +87,9 @@ export default function PropertyDetailsPage() {
 
   const [property, setProperty] = useState<Property | null>(null);
   const [photos, setPhotos] = useState<PropertyPhoto[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -99,6 +106,7 @@ export default function PropertyDetailsPage() {
       if (propertyError || !data) {
         setError("Property could not be found.");
         setLoading(false);
+        setReviewsLoading(false);
         return;
       }
 
@@ -111,6 +119,23 @@ export default function PropertyDetailsPage() {
 
       setPhotos((photoData || []) as PropertyPhoto[]);
       setLoading(false);
+
+      const { data: reviewData, error: reviewError } = await supabase
+        .from("reviews")
+        .select("id, rating, review_text, created_at")
+        .eq("service_type", "property_rental")
+        .eq("service_id", propertyId)
+        .eq("status", "approved")
+        .order("created_at", { ascending: false });
+
+      if (reviewError) {
+        console.error("Review loading error:", reviewError);
+        setReviews([]);
+      } else {
+        setReviews((reviewData || []) as Review[]);
+      }
+
+      setReviewsLoading(false);
     }
 
     loadProperty();
@@ -140,6 +165,12 @@ export default function PropertyDetailsPage() {
   const premiumActive = property ? isPremiumActive(property) : false;
   const verified = property ? isVerified(property) : false;
 
+  const averageRating =
+    reviews.length > 0
+      ? reviews.reduce((total, review) => total + review.rating, 0) /
+        reviews.length
+      : 0;
+
   if (loading) {
     return (
       <main className="min-h-screen flex items-center justify-center">
@@ -151,9 +182,7 @@ export default function PropertyDetailsPage() {
   if (error || !property) {
     return (
       <main className="min-h-screen p-10 text-center">
-        <h1 className="text-2xl font-bold mb-4">
-          Property not found
-        </h1>
+        <h1 className="text-2xl font-bold mb-4">Property not found</h1>
         <p className="text-gray-600 mb-5">{error}</p>
         <button
           onClick={() => router.push("/properties")}
@@ -285,9 +314,7 @@ export default function PropertyDetailsPage() {
           </div>
 
           <aside className="bg-white rounded-xl p-6 shadow-sm h-fit">
-            <p className="text-gray-500 text-sm mb-2">
-              Price per night
-            </p>
+            <p className="text-gray-500 text-sm mb-2">Price per night</p>
 
             <p className="text-2xl font-bold text-blue-800 mb-6">
               {price > 0
@@ -311,6 +338,66 @@ export default function PropertyDetailsPage() {
             </p>
           </aside>
         </div>
+
+        <section className="mt-9 bg-white rounded-xl border p-6 sm:p-8">
+          <h2 className="text-2xl font-bold">Customer Reviews</h2>
+
+          {reviewsLoading ? (
+            <p className="mt-4 text-gray-600">Loading customer reviews...</p>
+          ) : reviews.length === 0 ? (
+            <p className="mt-4 text-gray-600">
+              No approved customer reviews yet.
+            </p>
+          ) : (
+            <>
+              <div className="mt-4 border-b pb-5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-3xl font-bold">
+                    {averageRating.toFixed(1)}
+                  </span>
+                  <span className="text-xl tracking-wide text-yellow-500">
+                    {"★".repeat(Math.round(averageRating))}
+                    {"☆".repeat(5 - Math.round(averageRating))}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-gray-600">
+                  Based on {reviews.length} approved review
+                  {reviews.length === 1 ? "" : "s"}
+                </p>
+              </div>
+
+              <div className="mt-5 space-y-5">
+                {reviews.map((review) => (
+                  <article
+                    key={review.id}
+                    className="border-b pb-5 last:border-b-0"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">Verified guest</span>
+                      <span className="text-sm text-gray-500">
+                        {new Date(review.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+
+                    <div
+                      className="mt-2 text-lg tracking-wide text-yellow-500"
+                      aria-label={`${review.rating} out of 5 stars`}
+                    >
+                      {"★".repeat(review.rating)}
+                      {"☆".repeat(5 - review.rating)}
+                    </div>
+
+                    {review.review_text && (
+                      <p className="mt-2 whitespace-pre-wrap leading-7 text-gray-700">
+                        {review.review_text}
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
       </section>
     </main>
   );
