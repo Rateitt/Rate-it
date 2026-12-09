@@ -27,12 +27,21 @@ type Room = {
   created_at: string;
 };
 
+type Review = {
+  id: string;
+  rating: number;
+  review_text: string | null;
+  created_at: string;
+};
+
 export default function HotelDetailsPage() {
   const [hotel, setHotel] = useState<Hotel | null>(null);
   const [photos, setPhotos] = useState<HotelPhoto[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [roomsLoading, setRoomsLoading] = useState(true);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [roomErrorMessage, setRoomErrorMessage] = useState("");
 
@@ -46,6 +55,7 @@ export default function HotelDetailsPage() {
           setErrorMessage("Hotel ID is missing from the URL.");
           setLoading(false);
           setRoomsLoading(false);
+          setReviewsLoading(false);
           return;
         }
 
@@ -55,6 +65,7 @@ export default function HotelDetailsPage() {
           setErrorMessage(`Invalid hotel ID: ${hotelIdFromUrl}`);
           setLoading(false);
           setRoomsLoading(false);
+          setReviewsLoading(false);
           return;
         }
 
@@ -70,6 +81,7 @@ export default function HotelDetailsPage() {
           setErrorMessage(`Hotel error: ${hotelError.message}`);
           setLoading(false);
           setRoomsLoading(false);
+          setReviewsLoading(false);
           return;
         }
 
@@ -77,6 +89,7 @@ export default function HotelDetailsPage() {
           setErrorMessage(`No hotel was found with ID ${numericHotelId}.`);
           setLoading(false);
           setRoomsLoading(false);
+          setReviewsLoading(false);
           return;
         }
 
@@ -110,17 +123,44 @@ export default function HotelDetailsPage() {
         }
 
         setRoomsLoading(false);
+
+        const { data: reviewData, error: reviewError } = await supabase
+          .from("reviews")
+          .select("id, rating, review_text, created_at")
+          .eq("service_type", "hotel")
+          .eq("service_id", String(numericHotelId))
+          .eq("status", "approved")
+          .order("created_at", { ascending: false });
+
+        if (reviewError) {
+          console.error("Review loading error:", reviewError);
+          setReviews([]);
+        } else {
+          setReviews((reviewData || []) as Review[]);
+        }
+
+        setReviewsLoading(false);
         setLoading(false);
       } catch (error) {
         console.error("Unexpected error:", error);
         setErrorMessage("Something went wrong while loading the hotel.");
         setLoading(false);
         setRoomsLoading(false);
+        setReviewsLoading(false);
       }
     }
 
     loadHotel();
   }, []);
+
+  const averageRating =
+    reviews.length > 0
+      ? reviews.reduce((total, review) => total + review.rating, 0) /
+        reviews.length
+      : 0;
+
+  const isVerified =
+    hotel?.verification_status?.toLowerCase() === "approved";
 
   if (loading) {
     return (
@@ -139,9 +179,7 @@ export default function HotelDetailsPage() {
     return (
       <main className="min-h-screen bg-gray-50 p-5 sm:p-10">
         <div className="mx-auto max-w-2xl rounded-xl border bg-white p-10 text-center">
-          <h1 className="text-2xl font-bold">
-            Hotel could not be loaded
-          </h1>
+          <h1 className="text-2xl font-bold">Hotel could not be loaded</h1>
           <p className="mt-4 text-red-700">{errorMessage}</p>
           <Link
             href="/hotels"
@@ -153,9 +191,6 @@ export default function HotelDetailsPage() {
       </main>
     );
   }
-
-  const isVerified =
-    hotel.verification_status?.toLowerCase() === "approved";
 
   return (
     <main className="min-h-screen bg-gray-50 font-sans">
@@ -200,9 +235,7 @@ export default function HotelDetailsPage() {
 
           <div className="p-6 sm:p-9">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-3xl font-bold">
-                {hotel.hotel_name}
-              </h1>
+              <h1 className="text-3xl font-bold">{hotel.hotel_name}</h1>
 
               {isVerified && (
                 <span
@@ -215,14 +248,6 @@ export default function HotelDetailsPage() {
                     width="18"
                     height="18"
                     fill="#2563eb"
-                    style={{
-                      width: "18px",
-                      height: "18px",
-                      minWidth: "18px",
-                      minHeight: "18px",
-                      display: "block",
-                      flexShrink: 0,
-                    }}
                     aria-hidden="true"
                   >
                     <path
@@ -249,10 +274,69 @@ export default function HotelDetailsPage() {
           </div>
         </div>
 
+        <section className="mt-9 rounded-xl border bg-white p-6 sm:p-8">
+          <h2 className="text-2xl font-bold">Customer Reviews</h2>
+
+          {reviewsLoading ? (
+            <p className="mt-4 text-gray-600">Loading customer reviews...</p>
+          ) : reviews.length === 0 ? (
+            <p className="mt-4 text-gray-600">
+              No approved customer reviews yet. Be the first to share your
+              experience after completing a booking.
+            </p>
+          ) : (
+            <>
+              <div className="mt-4 border-b pb-5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-3xl font-bold">
+                    {averageRating.toFixed(1)}
+                  </span>
+                  <span className="text-xl tracking-wide text-yellow-500">
+                    {"★".repeat(Math.round(averageRating))}
+                    {"☆".repeat(5 - Math.round(averageRating))}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-gray-600">
+                  Based on {reviews.length} approved review
+                  {reviews.length === 1 ? "" : "s"}
+                </p>
+              </div>
+
+              <div className="mt-5 space-y-5">
+                {reviews.map((review) => (
+                  <article
+                    key={review.id}
+                    className="border-b pb-5 last:border-b-0"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">Verified guest</span>
+                      <span className="text-sm text-gray-500">
+                        {new Date(review.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+
+                    <div
+                      className="mt-2 text-lg tracking-wide text-yellow-500"
+                      aria-label={`${review.rating} out of 5 stars`}
+                    >
+                      {"★".repeat(review.rating)}
+                      {"☆".repeat(5 - review.rating)}
+                    </div>
+
+                    {review.review_text && (
+                      <p className="mt-2 whitespace-pre-wrap leading-7 text-gray-700">
+                        {review.review_text}
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+
         <section className="mt-9">
-          <h2 className="mb-5 text-2xl font-bold">
-            Available rooms
-          </h2>
+          <h2 className="mb-5 text-2xl font-bold">Available rooms</h2>
 
           {roomsLoading ? (
             <div className="rounded-xl border bg-white p-8 text-gray-600">
