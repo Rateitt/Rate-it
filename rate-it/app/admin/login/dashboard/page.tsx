@@ -43,8 +43,20 @@ const managementLinks = [
   },
   {
     title: "Payments & Commissions",
-    description: "Review payments, commissions and provider payouts.",
+    description: "Review payments, commissions and provider payout records.",
     href: "/admin/dashboard/payments",
+  },
+  {
+    title: "Financial Dashboard",
+    description:
+      "Monitor Rate-It revenue, payments received, commissions and outstanding provider payouts.",
+    href: "/admin/dashboard/financial",
+  },
+  {
+    title: "Provider Payout Management",
+    description:
+      "Review provider bank and mobile money details, verify accounts and manage payout records.",
+    href: "/admin/dashboard/provider-payouts",
   },
   {
     title: "Provider Accounts",
