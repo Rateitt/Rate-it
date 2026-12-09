@@ -37,6 +37,14 @@ type Transfer = {
   [key: string]: unknown;
 };
 
+type Review = {
+  id: string;
+  service_id: string;
+  rating: number;
+  review_text: string | null;
+  created_at: string;
+};
+
 function getText(value: unknown): string {
   return typeof value === "string" ? value.toLowerCase() : "";
 }
@@ -77,6 +85,7 @@ function isPremiumActive(service: Transfer): boolean {
 
 export default function TransfersPage() {
   const [services, setServices] = useState<Transfer[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
@@ -91,7 +100,28 @@ export default function TransfersPage() {
 
         if (error) throw error;
 
-        setServices((data || []) as Transfer[]);
+        const transferServices = (data || []) as Transfer[];
+        setServices(transferServices);
+
+        const serviceIds = transferServices.map((service) =>
+          String(service.id)
+        );
+
+        if (serviceIds.length > 0) {
+          const { data: reviewData, error: reviewError } = await supabase
+            .from("reviews")
+            .select("id, service_id, rating, review_text, created_at")
+            .eq("service_type", "airport_transfer")
+            .eq("status", "approved")
+            .in("service_id", serviceIds)
+            .order("created_at", { ascending: false });
+
+          if (reviewError) {
+            console.error("Unable to load transfer reviews:", reviewError);
+          } else {
+            setReviews((reviewData || []) as Review[]);
+          }
+        }
       } catch {
         setError("Unable to load airport transfer services.");
       } finally {
@@ -125,6 +155,23 @@ export default function TransfersPage() {
         Number(isPremiumActive(a))
       );
     });
+
+  function getServiceReviews(serviceId: string | number) {
+    return reviews.filter(
+      (review) => review.service_id === String(serviceId)
+    );
+  }
+
+  function getAverageRating(serviceReviews: Review[]) {
+    if (serviceReviews.length === 0) return 0;
+
+    const total = serviceReviews.reduce(
+      (sum, review) => sum + review.rating,
+      0
+    );
+
+    return total / serviceReviews.length;
+  }
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -238,6 +285,8 @@ export default function TransfersPage() {
           {filteredServices.map((service) => {
             const premium = isPremiumActive(service);
             const verified = isVerified(service);
+            const serviceReviews = getServiceReviews(service.id);
+            const averageRating = getAverageRating(serviceReviews);
 
             return (
               <article
@@ -280,6 +329,67 @@ export default function TransfersPage() {
                         </span>
                         Verified
                       </span>
+                    )}
+                  </div>
+
+                  {/* Customer ratings */}
+                  <div className="mt-3">
+                    {serviceReviews.length > 0 ? (
+                      <>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-yellow-500 text-lg tracking-wide">
+                            {"★".repeat(Math.round(averageRating))}
+                            {"☆".repeat(5 - Math.round(averageRating))}
+                          </span>
+
+                          <span className="font-semibold text-gray-800">
+                            {averageRating.toFixed(1)}/5
+                          </span>
+
+                          <span className="text-sm text-gray-500">
+                            ({serviceReviews.length}{" "}
+                            {serviceReviews.length === 1
+                              ? "review"
+                              : "reviews"})
+                          </span>
+                        </div>
+
+                        <div className="mt-3 space-y-3">
+                          {serviceReviews.slice(0, 3).map((review) => (
+                            <div
+                              key={review.id}
+                              className="rounded-lg bg-gray-50 border p-3"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-yellow-500">
+                                  {"★".repeat(review.rating)}
+                                  {"☆".repeat(5 - review.rating)}
+                                </span>
+
+                                <span className="text-xs text-gray-400">
+                                  {new Date(
+                                    review.created_at
+                                  ).toLocaleDateString()}
+                                </span>
+                              </div>
+
+                              <p className="text-xs font-semibold text-green-700 mt-1">
+                                Verified customer
+                              </p>
+
+                              {review.review_text && (
+                                <p className="text-sm text-gray-600 mt-2 whitespace-pre-wrap">
+                                  {review.review_text}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-sm text-gray-500">
+                        No customer reviews yet
+                      </p>
                     )}
                   </div>
 
