@@ -5,6 +5,12 @@ import { createClient } from "@supabase/supabase-js";
 
 type RecordData = Record<string, unknown>;
 
+type PropertyReview = {
+  id: string;
+  service_id: string;
+  rating: number;
+};
+
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
@@ -22,7 +28,6 @@ function getValue(item: RecordData, keys: string[]): string {
   return "";
 }
 
-// Only approved property providers receive the blue verification badge.
 function isVerified(property: RecordData): boolean {
   return getValue(property, ["verification_status"]).toLowerCase() === "approved";
 }
@@ -74,6 +79,7 @@ function isPremiumActive(property: RecordData): boolean {
 export default function PropertiesPage() {
   const [properties, setProperties] = useState<RecordData[]>([]);
   const [photos, setPhotos] = useState<RecordData[]>([]);
+  const [reviews, setReviews] = useState<PropertyReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -85,9 +91,14 @@ export default function PropertiesPage() {
       setError("");
 
       try {
-        const [propertyResult, photoResult] = await Promise.all([
+        const [propertyResult, photoResult, reviewResult] = await Promise.all([
           supabase.from("property").select("*").limit(100),
           supabase.from("property_photos").select("*").limit(500),
+          supabase
+            .from("reviews")
+            .select("id, service_id, rating")
+            .eq("service_type", "property_rental")
+            .eq("status", "approved"),
         ]);
 
         if (propertyResult.error) {
@@ -98,8 +109,13 @@ export default function PropertiesPage() {
           console.error("Property photos loading error:", photoResult.error);
         }
 
+        if (reviewResult.error) {
+          console.error("Property reviews loading error:", reviewResult.error);
+        }
+
         setProperties(propertyResult.data || []);
         setPhotos(photoResult.data || []);
+        setReviews((reviewResult.data || []) as PropertyReview[]);
       } catch (err) {
         console.error("Property loading error:", err);
         setError("Unable to load properties. Please try again later.");
@@ -170,6 +186,26 @@ export default function PropertiesPage() {
       (relatedPhoto && getImage(relatedPhoto)) ||
       getImage(property)
     );
+  }
+
+  function getPropertyReviews(propertyId: string) {
+    return reviews.filter(
+      (review) => String(review.service_id) === String(propertyId)
+    );
+  }
+
+  function getAverageRating(propertyId: string): string {
+    const propertyReviews = getPropertyReviews(propertyId);
+
+    if (propertyReviews.length === 0) return "0.0";
+
+    const average =
+      propertyReviews.reduce(
+        (total, review) => total + Number(review.rating || 0),
+        0
+      ) / propertyReviews.length;
+
+    return average.toFixed(1);
   }
 
   return (
@@ -326,6 +362,8 @@ export default function PropertiesPage() {
               const image = propertyImage(property);
               const premium = isPremiumActive(property);
               const verified = isVerified(property);
+              const propertyReviews = getPropertyReviews(id);
+              const averageRating = getAverageRating(id);
 
               return (
                 <article
@@ -382,6 +420,30 @@ export default function PropertiesPage() {
                     <p className="text-gray-500 text-sm mb-3">
                       {location || "Location available on request"}
                     </p>
+
+                    <div className="mb-4">
+                      {propertyReviews.length > 0 ? (
+                        <div className="flex items-center gap-2 text-sm">
+                          <span className="text-yellow-500 tracking-wide">
+                            {"★".repeat(Math.round(Number(averageRating)))}
+                            {"☆".repeat(5 - Math.round(Number(averageRating)))}
+                          </span>
+
+                          <span className="font-semibold text-gray-800">
+                            {averageRating}/5
+                          </span>
+
+                          <span className="text-gray-500">
+                            ({propertyReviews.length}{" "}
+                            {propertyReviews.length === 1 ? "review" : "reviews"})
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="text-gray-400 text-sm">
+                          No customer reviews yet
+                        </p>
+                      )}
+                    </div>
 
                     <p className="text-gray-600 text-sm line-clamp-2 mb-5">
                       {description || "Discover this property on Rate-It."}
