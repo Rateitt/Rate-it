@@ -212,7 +212,6 @@ export default function ProviderDashboard() {
         return;
       }
 
-      // First check the existing provider accounts.
       const { data: profile, error: profileError } = await supabase
         .from("providers")
         .select("*")
@@ -221,8 +220,6 @@ export default function ProviderDashboard() {
 
       if (profileError) throw profileError;
 
-      // Hotel owners may not have a row in the providers table.
-      // Their hotel account is linked through hotels.user_id.
       if (!profile) {
         const { data: hotelData, error: hotelError } = await supabase
           .from("hotels")
@@ -259,7 +256,6 @@ export default function ProviderDashboard() {
         setHotelIds(hotelData.map((hotel: Item) => hotel.id));
         setListings(hotelData);
 
-        // Hotel bookings are connected through bookings.hotel_id.
         const ids = hotelData.map((hotel: Item) => hotel.id);
 
         const { data: bookingData, error: bookingLoadError } =
@@ -278,7 +274,6 @@ export default function ProviderDashboard() {
           setBookings(bookingData || []);
         }
 
-        // Hotels currently do not use the provider payout dashboard.
         setPayoutDetails(emptyPayoutDetails);
         setPayoutDetailsSaved(false);
         setCommissions([]);
@@ -287,7 +282,6 @@ export default function ProviderDashboard() {
         return;
       }
 
-      // Existing non-hotel provider dashboard.
       setProvider(profile as Provider);
       setIsHotelOwner(false);
       setHotelIds([]);
@@ -558,7 +552,7 @@ export default function ProviderDashboard() {
           pickup_location: transfer.pickup_location,
           dropoff_location: transfer.dropoff_location,
           vehicle_type: transfer.vehicle_type,
-          max_passengers: Number(transfer.max_passengers),
+          max_passenger: Number(transfer.max_passengers),
           price: Number(transfer.price),
           currency: transfer.currency,
           status: "published",
@@ -591,7 +585,6 @@ export default function ProviderDashboard() {
     try {
       const currentStatus = String(booking.status || "pending").toLowerCase();
 
-      // Only allow sensible booking status transitions.
       if (newStatus === "confirmed" && currentStatus !== "pending") {
         throw new Error("Only pending bookings can be confirmed.");
       }
@@ -620,10 +613,8 @@ export default function ProviderDashboard() {
         .eq("id", booking.id);
 
       if (isHotelOwner) {
-        // Restrict hotel updates to hotels owned by the signed-in user.
         updateQuery = updateQuery.in("hotel_id", hotelIds);
       } else {
-        // Restrict provider updates to bookings attached to their listings.
         const listingIds = listings.map((item) => item.id);
 
         if (listingIds.length === 0) {
