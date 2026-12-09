@@ -15,11 +15,15 @@ type Booking = {
   id: string | number;
   serviceType: string;
   status: string;
+  serviceId: string | null;
+  serviceName: string | null;
 };
 
 type Review = {
   booking_id: string;
   service_type: string;
+  service_id?: string | null;
+  service_name?: string | null;
   status: string;
   rating: number;
   review_text: string | null;
@@ -43,6 +47,21 @@ export default function CustomerDashboardPage() {
   useEffect(() => {
     loadCustomer();
   }, [router]);
+
+  function getServiceName(
+    item: any,
+    possibleFields: string[]
+  ): string | null {
+    for (const field of possibleFields) {
+      const value = item?.[field];
+
+      if (typeof value === "string" && value.trim()) {
+        return value.trim();
+      }
+    }
+
+    return null;
+  }
 
   async function loadCustomer() {
     setLoading(true);
@@ -119,13 +138,20 @@ export default function CustomerDashboardPage() {
       );
     }
 
-    const hotelBookings: Booking[] = (hotelResult.data || []).map(
-      (item: any) => ({
-        id: item.id,
-        serviceType: "hotel",
-        status: item.status || "pending",
-      })
-    );
+    const hotelBookings: Booking[] = (
+      hotelResult.data || []
+    ).map((item: any) => ({
+      id: item.id,
+      serviceType: "hotel",
+      status: item.status || "pending",
+      serviceId:
+        item.hotel_id != null ? String(item.hotel_id) : null,
+      serviceName: getServiceName(item, [
+        "hotel_name",
+        "service_name",
+        "name",
+      ]),
+    }));
 
     const propertyBookings: Booking[] = (
       propertyResult.data || []
@@ -133,6 +159,16 @@ export default function CustomerDashboardPage() {
       id: item.id,
       serviceType: "property_rental",
       status: item.status || "pending",
+      serviceId:
+        item.property_id != null
+          ? String(item.property_id)
+          : null,
+      serviceName: getServiceName(item, [
+        "property_name",
+        "property_title",
+        "service_name",
+        "title",
+      ]),
     }));
 
     const vehicleBookings: Booking[] = (
@@ -141,6 +177,17 @@ export default function CustomerDashboardPage() {
       id: item.id,
       serviceType: "car_rental",
       status: item.status || "pending",
+      serviceId:
+        item.vehicle_id != null
+          ? String(item.vehicle_id)
+          : null,
+      serviceName: getServiceName(item, [
+        "vehicle_name",
+        "car_name",
+        "service_name",
+        "name",
+        "title",
+      ]),
     }));
 
     const transferBookings: Booking[] = (
@@ -149,6 +196,16 @@ export default function CustomerDashboardPage() {
       id: item.id,
       serviceType: "airport_transfer",
       status: item.status || "pending",
+      serviceId:
+        item.transfer_service_id != null
+          ? String(item.transfer_service_id)
+          : null,
+      serviceName: getServiceName(item, [
+        "transfer_service_name",
+        "service_name",
+        "name",
+        "title",
+      ]),
     }));
 
     setBookings([
@@ -193,6 +250,7 @@ export default function CustomerDashboardPage() {
 
     if (!user) {
       router.replace("/login");
+      setSubmitting(false);
       return;
     }
 
@@ -202,6 +260,8 @@ export default function CustomerDashboardPage() {
         booking_id: String(selectedBooking.id),
         customer_id: user.id,
         service_type: selectedBooking.serviceType,
+        service_id: selectedBooking.serviceId,
+        service_name: selectedBooking.serviceName,
         rating,
         review_text: reviewText.trim() || null,
         status: "pending",
@@ -320,14 +380,23 @@ export default function CustomerDashboardPage() {
                   key={`${booking.serviceType}-${booking.id}`}
                   style={styles.booking}
                 >
-                  <h3>{serviceName(booking.serviceType)}</h3>
+                  <h3>
+                    {booking.serviceName ||
+                      serviceName(booking.serviceType)}
+                  </h3>
+
+                  <p style={styles.detail}>
+                    Service category:{" "}
+                    {serviceName(booking.serviceType)}
+                  </p>
 
                   <p style={styles.detail}>
                     Booking ID: {booking.id}
                   </p>
 
                   <p style={styles.detail}>
-                    Booking status: <strong>{booking.status}</strong>
+                    Booking status:{" "}
+                    <strong>{booking.status}</strong>
                   </p>
 
                   {completed && reviewed && (
@@ -365,7 +434,8 @@ export default function CustomerDashboardPage() {
             <h2>Rate Your Experience</h2>
 
             <p>
-              {serviceName(selectedBooking.serviceType)}
+              {selectedBooking.serviceName ||
+                serviceName(selectedBooking.serviceType)}
               {" — Booking "}
               {selectedBooking.id}
             </p>
@@ -447,11 +517,25 @@ export default function CustomerDashboardPage() {
                 key={`${review.service_type}-${review.booking_id}`}
                 style={styles.booking}
               >
-                <h3>{serviceName(review.service_type)}</h3>
+                <h3>
+                  {review.service_name ||
+                    serviceName(review.service_type)}
+                </h3>
+
+                <p style={styles.detail}>
+                  Service category:{" "}
+                  {serviceName(review.service_type)}
+                </p>
 
                 <p style={styles.detail}>
                   Booking ID: {review.booking_id}
                 </p>
+
+                {review.service_id && (
+                  <p style={styles.detail}>
+                    Service ID: {review.service_id}
+                  </p>
+                )}
 
                 <p style={styles.detail}>
                   Rating: {review.rating}/5
@@ -462,7 +546,8 @@ export default function CustomerDashboardPage() {
                 </p>
 
                 <p style={styles.detail}>
-                  Review status: <strong>{review.status}</strong>
+                  Review status:{" "}
+                  <strong>{review.status}</strong>
                 </p>
               </article>
             ))
