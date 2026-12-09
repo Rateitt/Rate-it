@@ -18,9 +18,16 @@ type HotelPhoto = {
   image_url: string;
 };
 
+type HotelReview = {
+  id: string;
+  service_id: string;
+  rating: number;
+};
+
 export default function HotelsPage() {
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [photos, setPhotos] = useState<HotelPhoto[]>([]);
+  const [reviews, setReviews] = useState<HotelReview[]>([]);
   const [featuredHotelIds, setFeaturedHotelIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -39,6 +46,7 @@ export default function HotelsPage() {
         const [
           { data: hotelsData, error: hotelsError },
           { data: photosData, error: photosError },
+          { data: reviewsData, error: reviewsError },
           premiumResponse,
         ] = await Promise.all([
           supabase
@@ -52,6 +60,12 @@ export default function HotelsPage() {
             .from("hotel_photos")
             .select("id, hotel_id, image_url"),
 
+          supabase
+            .from("reviews")
+            .select("id, service_id, rating")
+            .eq("service_type", "hotel")
+            .eq("status", "approved"),
+
           fetch("/api/premium/featured-hotels", {
             cache: "no-store",
           }),
@@ -59,6 +73,12 @@ export default function HotelsPage() {
 
         if (hotelsError) throw hotelsError;
         if (photosError) throw photosError;
+
+        if (reviewsError) {
+          console.error("Could not load hotel reviews:", reviewsError);
+        } else {
+          setReviews((reviewsData || []) as HotelReview[]);
+        }
 
         const uniqueHotels: Hotel[] = [];
         const seenHotels = new Set<string>();
@@ -129,6 +149,23 @@ export default function HotelsPage() {
     return foundPhoto
       ? foundPhoto.image_url
       : "https://images.unsplash.com/photo-1566073771259-6a8506099945";
+  }
+
+  function getHotelReviews(hotelId: number) {
+    return reviews.filter(
+      (review) => review.service_id === String(hotelId)
+    );
+  }
+
+  function getAverageRating(hotelReviews: HotelReview[]) {
+    if (hotelReviews.length === 0) return 0;
+
+    const total = hotelReviews.reduce(
+      (sum, review) => sum + review.rating,
+      0
+    );
+
+    return total / hotelReviews.length;
   }
 
   return (
@@ -282,6 +319,9 @@ export default function HotelsPage() {
               const isVerified =
                 hotel.verification_status?.toLowerCase() === "approved";
 
+              const hotelReviews = getHotelReviews(hotel.id);
+              const averageRating = getAverageRating(hotelReviews);
+
               return (
                 <article
                   key={hotel.id}
@@ -399,6 +439,57 @@ export default function HotelsPage() {
                             />
                           </svg>
                           Verified
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Average customer rating */}
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: "7px",
+                        marginBottom: "12px",
+                      }}
+                    >
+                      {hotelReviews.length > 0 ? (
+                        <>
+                          <span
+                            style={{
+                              color: "#e5a000",
+                              fontSize: "19px",
+                              letterSpacing: "1px",
+                            }}
+                          >
+                            {"★".repeat(Math.round(averageRating))}
+                            {"☆".repeat(5 - Math.round(averageRating))}
+                          </span>
+
+                          <strong style={{ fontSize: "14px" }}>
+                            {averageRating.toFixed(1)}/5
+                          </strong>
+
+                          <span
+                            style={{
+                              color: "#666",
+                              fontSize: "13px",
+                            }}
+                          >
+                            ({hotelReviews.length}{" "}
+                            {hotelReviews.length === 1
+                              ? "review"
+                              : "reviews"})
+                          </span>
+                        </>
+                      ) : (
+                        <span
+                          style={{
+                            color: "#777",
+                            fontSize: "13px",
+                          }}
+                        >
+                          No customer reviews yet
                         </span>
                       )}
                     </div>
