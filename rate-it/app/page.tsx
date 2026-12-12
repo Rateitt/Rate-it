@@ -52,6 +52,12 @@ const countries = [
     path: "/rwanda",
     flag: "🇷🇼",
   },
+  {
+    name: "Ethiopia",
+    description: "Discover Ethiopia's beautiful destinations and accommodation.",
+    path: "/ethiopia",
+    flag: "🇪🇹",
+  },
 ];
 
 const services = [
@@ -212,6 +218,30 @@ const heroSlides = [
       "https://images.unsplash.com/photo-1473448912268-2022ce9509d8?w=2000&q=85",
     location: "Plan your Rwanda getaway",
     category: "Rwanda 🇷🇼",
+  },
+  {
+    image:
+      "https://imgix.brilliant-ethiopia.com/simien-montains-landscape-15-3.jpg?auto=format%2Cenhance%2Ccompress&crop=entropy%2Cfaces%2Cfocalpoint&fit=crop&h=720&q=50&w=1200",
+    location: "Discover the beautiful Simien Mountains",
+    category: "Ethiopia 🇪🇹",
+  },
+  {
+    image:
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/ET_Gondar_asv2018-02_img03_Fasil_Ghebbi.jpg/1920px-ET_Gondar_asv2018-02_img03_Fasil_Ghebbi.jpg",
+    location: "Explore the historic castles of Gondar",
+    category: "Ethiopia 🇪🇹",
+  },
+  {
+    image:
+      "https://www.ena.et/documents/42142/0/addis.jpg/25ddd56d-03c9-087f-8bcc-a6a4b453f3f5?download=true&t=1765792782391&version=1.0",
+    location: "Discover the capital city of Addis Ababa",
+    category: "Ethiopia 🇪🇹",
+  },
+  {
+    image:
+      "https://visitethiopia.et/uploads/0000/152/2025/05/26/coffee-preparation.jpg",
+    location: "Experience Ethiopia's traditional coffee ceremony",
+    category: "Ethiopia 🇪🇹",
   },
   {
     image:
@@ -830,7 +860,7 @@ export default function HomePage() {
           <h2>Discover destinations across East Africa</h2>
           <p>
             Explore accommodation and travel services across
-            Uganda, Kenya, Tanzania, Zanzibar and Rwanda.
+            Uganda, Kenya, Tanzania, Zanzibar, Rwanda and Ethiopia.
           </p>
         </div>
 
