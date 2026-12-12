@@ -9,6 +9,10 @@ type Property = {
   title?: string;
   name?: string;
   property_name?: string;
+  country?: string;
+  location?: string;
+  city?: string;
+  address?: string;
   price_per_night?: number;
   nightly_price?: number;
   price?: number;
@@ -51,6 +55,29 @@ function isPremiumActive(property: Property): boolean {
   return true;
 }
 
+function getPropertyCurrency(property: Property): string {
+  if (property.currency?.trim()) {
+    return property.currency.trim().toUpperCase();
+  }
+
+  const country = [
+    property.country,
+    property.location,
+    property.city,
+    property.address,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  if (country.includes("ethiopia")) return "ETB";
+  if (country.includes("kenya")) return "KES";
+  if (country.includes("tanzania")) return "TZS";
+  if (country.includes("rwanda")) return "RWF";
+
+  return "UGX";
+}
+
 export default function PropertyBookingPage() {
   const params = useParams();
   const router = useRouter();
@@ -81,7 +108,9 @@ export default function PropertyBookingPage() {
         return;
       }
 
-      setProperty(data as Property);
+      const loadedProperty = data as Property;
+
+      setProperty(loadedProperty);
 
       const price = Number(
         data.price_per_night ??
@@ -91,7 +120,8 @@ export default function PropertyBookingPage() {
         0
       );
 
-      setCurrency(data.currency || "UGX");
+      const propertyCurrency = getPropertyCurrency(loadedProperty);
+      setCurrency(propertyCurrency);
 
       if (price <= 0) {
         setMessage("The property price has not been configured yet.");
@@ -154,7 +184,9 @@ export default function PropertyBookingPage() {
     }
 
     if (availability.some((day) => day.is_available !== true)) {
-      setMessage("Sorry, this property is unavailable for some selected dates.");
+      setMessage(
+        "Sorry, this property is unavailable for some selected dates."
+      );
       return;
     }
 
@@ -214,7 +246,9 @@ export default function PropertyBookingPage() {
           )
         )
       ) {
-        setMessage("These dates have already been booked. Please choose other dates.");
+        setMessage(
+          "These dates have already been booked. Please choose other dates."
+        );
         return;
       }
 
@@ -233,7 +267,9 @@ export default function PropertyBookingPage() {
         latestAvailability.length !== nights ||
         latestAvailability.some((day) => day.is_available !== true)
       ) {
-        setMessage("Availability has changed. Please check your dates again.");
+        setMessage(
+          "Availability has changed. Please check your dates again."
+        );
         setTotalPrice(null);
         return;
       }
@@ -298,7 +334,9 @@ export default function PropertyBookingPage() {
 
         <div className="space-y-4">
           <div>
-            <label className="mb-1 block font-medium">Check-in date</label>
+            <label className="mb-1 block font-medium">
+              Check-in date
+            </label>
             <input
               type="date"
               min={today}
@@ -306,13 +344,16 @@ export default function PropertyBookingPage() {
               onChange={(e) => {
                 setCheckIn(e.target.value);
                 setTotalPrice(null);
+                setMessage("");
               }}
               className="w-full rounded-lg border p-3"
             />
           </div>
 
           <div>
-            <label className="mb-1 block font-medium">Check-out date</label>
+            <label className="mb-1 block font-medium">
+              Check-out date
+            </label>
             <input
               type="date"
               min={checkIn || today}
@@ -320,6 +361,7 @@ export default function PropertyBookingPage() {
               onChange={(e) => {
                 setCheckOut(e.target.value);
                 setTotalPrice(null);
+                setMessage("");
               }}
               className="w-full rounded-lg border p-3"
             />
@@ -333,7 +375,9 @@ export default function PropertyBookingPage() {
               max="30"
               value={guests}
               onChange={(e) =>
-                setGuests(Math.min(30, Math.max(1, Number(e.target.value) || 1)))
+                setGuests(
+                  Math.min(30, Math.max(1, Number(e.target.value) || 1))
+                )
               }
               className="w-full rounded-lg border p-3"
             />
