@@ -24,10 +24,7 @@ function getCurrencyFromCountry(
   country: string | null,
   location: string | null
 ): string | null {
-  const normalizedCountry = (country || "").toLowerCase().trim();
-  const normalizedLocation = (location || "").toLowerCase();
-
-  const value = `${normalizedCountry} ${normalizedLocation}`;
+  const value = `${country || ""} ${location || ""}`.toLowerCase();
 
   if (/\buganda\b/.test(value)) return "UGX";
   if (/\bkenya\b/.test(value)) return "KES";
@@ -40,7 +37,9 @@ function getCurrencyFromCountry(
 
 export default function BookingPage() {
   const [hotel, setHotel] = useState<Hotel | null>(null);
-  const [room, setRoom] = useState<Room | null>(null);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [selectedRoomId, setSelectedRoomId] = useState("");
+
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [currency, setCurrency] = useState<string | null>(null);
 
@@ -62,42 +61,26 @@ export default function BookingPage() {
   const [successMessage, setSuccessMessage] = useState("");
   const [bookingId, setBookingId] = useState<number | null>(null);
 
+  const room = rooms.find(
+    (item) => String(item.id) === selectedRoomId
+  ) || null;
+
   useEffect(() => {
     async function loadBookingInformation() {
       try {
         setLoading(true);
         setErrorMessage("");
 
-        const pathname = window.location.pathname;
-        const searchParams = new URLSearchParams(window.location.search);
-        const parts = pathname.split("/").filter(Boolean);
-
+        const parts = window.location.pathname.split("/").filter(Boolean);
         const hotelIdFromUrl = parts[parts.length - 2];
-        const roomIdFromUrl = searchParams.get("room");
-
-        if (!hotelIdFromUrl) {
-          setErrorMessage("Hotel ID is missing.");
-          setLoading(false);
-          return;
-        }
-
-        if (!roomIdFromUrl) {
-          setErrorMessage("Room ID is missing.");
-          setLoading(false);
-          return;
-        }
+        const roomIdFromUrl = new URLSearchParams(
+          window.location.search
+        ).get("room");
 
         const hotelId = Number(hotelIdFromUrl);
-        const roomId = Number(roomIdFromUrl);
 
-        if (Number.isNaN(hotelId)) {
+        if (!hotelIdFromUrl || !Number.isInteger(hotelId) || hotelId <= 0) {
           setErrorMessage("Invalid hotel ID.");
-          setLoading(false);
-          return;
-        }
-
-        if (Number.isNaN(roomId)) {
-          setErrorMessage("Invalid room ID.");
           setLoading(false);
           return;
         }
@@ -121,14 +104,8 @@ export default function BookingPage() {
           .eq("id", hotelId)
           .maybeSingle();
 
-        if (hotelError) {
-          setErrorMessage(`Hotel error: ${hotelError.message}`);
-          setLoading(false);
-          return;
-        }
-
-        if (!hotelData) {
-          setErrorMessage("Hotel not found.");
+        if (hotelError || !hotelData) {
+          setErrorMessage(hotelError?.message || "Hotel not found.");
           setLoading(false);
           return;
         }
@@ -141,9 +118,8 @@ export default function BookingPage() {
         const { data: roomData, error: roomError } = await supabase
           .from("rooms")
           .select("id, hotel_id, room_name, description, price, available_rooms")
-          .eq("id", roomId)
           .eq("hotel_id", hotelId)
-          .maybeSingle();
+          .order("created_at", { ascending: false });
 
         if (roomError) {
           setErrorMessage(`Room error: ${roomError.message}`);
@@ -151,13 +127,20 @@ export default function BookingPage() {
           return;
         }
 
-        if (!roomData) {
-          setErrorMessage("The selected room could not be found.");
-          setLoading(false);
-          return;
-        }
+        const availableRoomList = (roomData || []) as Room[];
+        setRooms(availableRoomList);
 
-        setRoom(roomData);
+        if (roomIdFromUrl) {
+          const matchingRoom = availableRoomList.find(
+            (item) => String(item.id) === roomIdFromUrl
+          );
+
+          if (matchingRoom) {
+            setSelectedRoomId(String(matchingRoom.id));
+          }
+        } else if (availableRoomList.length > 0) {
+          setSelectedRoomId(String(availableRoomList[0].id));
+        }
 
         const { data: customerData } = await supabase
           .from("customers")
@@ -175,7 +158,7 @@ export default function BookingPage() {
 
         setLoading(false);
       } catch (error) {
-        console.error("Unexpected booking page error:", error);
+        console.error("Booking page error:", error);
         setErrorMessage("Something went wrong while loading the booking page.");
         setLoading(false);
       }
@@ -187,21 +170,21 @@ export default function BookingPage() {
   function calculateNights() {
     if (!checkIn || !checkOut) return 0;
 
-    const start = new Date(checkIn);
-    const end = new Date(checkOut);
+    const start = new Date(`${checkIn}T00:00:00`);
+    const end = new Date(`${checkOut}T00:00:00`);
+
     const difference = end.getTime() - start.getTime();
 
-    const nights = Math.ceil(difference / (1000 * 60 * 60 * 24));
-
-    return nights > 0 ? nights : 0;
+    return difference > 0
+      ? Math.round(difference / (1000 * 60 * 60 * 24))
+      : 0;
   }
 
   const nights = calculateNights();
 
-  const pricePerNight =
-    room?.price !== null && room?.price !== undefined
-      ? Number(room.price)
-      : 0;
+  const pricePerNight = room?.price != null
+    ? Number(room.price)
+    : 0;
 
   const totalPrice = nights * pricePerNight * roomsBooked;
 
@@ -218,54 +201,32 @@ export default function BookingPage() {
     setSuccessMessage("");
 
     if (!customerId) {
-      setErrorMessage("Your customer account could not be identified. Please sign in again.");
+      setErrorMessage("Please sign in again.");
       return;
     }
 
     if (!hotel || !room) {
-      setErrorMessage("Hotel or room information is missing.");
+      setErrorMessage("Please select a room.");
       return;
     }
 
     if (!currency) {
-      setErrorMessage(
-        "The hotel's country could not be identified. Please ask the hotel provider to select the correct country in the hotel details."
-      );
+      setErrorMessage("The hotel's country could not be identified.");
       return;
     }
 
-    if (!fullName.trim()) {
-      setErrorMessage("Please enter your full name.");
+    if (!fullName.trim() || !email.trim() || !phone.trim()) {
+      setErrorMessage("Please complete all your guest details.");
       return;
     }
 
-    if (!email.trim()) {
-      setErrorMessage("Please enter your email address.");
+    if (!checkIn || !checkOut || nights <= 0) {
+      setErrorMessage("Please select valid check-in and check-out dates.");
       return;
     }
 
-    if (!phone.trim()) {
-      setErrorMessage("Please enter your phone number.");
-      return;
-    }
-
-    if (!checkIn || !checkOut) {
-      setErrorMessage("Please select your check-in and check-out dates.");
-      return;
-    }
-
-    if (nights <= 0) {
-      setErrorMessage("Check-out must be after check-in.");
-      return;
-    }
-
-    if (guests < 1) {
-      setErrorMessage("There must be at least 1 guest.");
-      return;
-    }
-
-    if (roomsBooked < 1) {
-      setErrorMessage("Please select at least 1 room.");
+    if (guests < 1 || roomsBooked < 1) {
+      setErrorMessage("Please select valid guest and room quantities.");
       return;
     }
 
@@ -274,19 +235,19 @@ export default function BookingPage() {
       roomsBooked > room.available_rooms
     ) {
       setErrorMessage(
-        `Only ${room.available_rooms} room${room.available_rooms === 1 ? "" : "s"} currently available.`
+        `Only ${room.available_rooms} rooms are currently available.`
       );
       return;
     }
 
     if (paymentMethod !== "pay_at_hotel") {
-      setErrorMessage("Please select a payment method.");
+      setErrorMessage("Please select Pay at Hotel.");
       return;
     }
 
     setBooking(true);
 
-    const { error: customerUpsertError } = await supabase
+    const { error: customerError } = await supabase
       .from("customers")
       .upsert(
         {
@@ -298,8 +259,8 @@ export default function BookingPage() {
         { onConflict: "id" }
       );
 
-    if (customerUpsertError) {
-      console.error("Customer profile update error:", customerUpsertError);
+    if (customerError) {
+      console.error("Customer profile update error:", customerError);
     }
 
     const { data, error } = await supabase
@@ -317,7 +278,7 @@ export default function BookingPage() {
         rooms_booked: roomsBooked,
         price_per_night: pricePerNight,
         total_price: totalPrice,
-        currency: currency,
+        currency,
         status: "pending",
         payment_status: "unpaid",
       })
@@ -331,36 +292,28 @@ export default function BookingPage() {
       return;
     }
 
-    setBookingId(data?.id || null);
+    setBookingId(data.id);
     setSuccessMessage(
       "Your booking request has been created successfully. Payment will be made directly to the hotel."
     );
+
     setBooking(false);
   }
 
   if (loading) {
     return (
-      <main style={{
-        minHeight: "100vh",
-        background: "#f7f7f7",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontFamily: "Arial, sans-serif",
-        padding: "20px",
-      }}>
-        <div style={{
-          background: "#ffffff",
-          padding: "40px",
-          borderRadius: "12px",
-          textAlign: "center",
-          border: "1px solid #e5e5e5",
-        }}>
-          <h2>Loading booking...</h2>
-          <p style={{ color: "#666666" }}>
-            Please wait while we prepare your booking.
-          </p>
-        </div>
+      <main style={{ padding: 40, textAlign: "center" }}>
+        Loading booking...
+      </main>
+    );
+  }
+
+  if (!hotel) {
+    return (
+      <main style={{ padding: 40, textAlign: "center" }}>
+        <h1>Booking unavailable</h1>
+        <p>{errorMessage || "Hotel not found."}</p>
+        <Link href="/hotels">Back to Hotels</Link>
       </main>
     );
   }
@@ -370,64 +323,59 @@ export default function BookingPage() {
       <main style={{
         minHeight: "100vh",
         background: "#f7f7f7",
-        fontFamily: "Arial, sans-serif",
         padding: "40px 20px",
+        fontFamily: "Arial, sans-serif",
       }}>
         <div style={{
-          maxWidth: "650px",
+          maxWidth: 650,
           margin: "0 auto",
           background: "#ffffff",
-          padding: "40px",
-          borderRadius: "14px",
-          border: "1px solid #e5e5e5",
+          padding: 35,
+          borderRadius: 14,
           textAlign: "center",
         }}>
-          <div style={{ fontSize: "50px", marginBottom: "15px" }}>✓</div>
+          <div style={{ fontSize: 50 }}>✓</div>
           <h1>Booking Confirmed</h1>
+          <p>{successMessage}</p>
 
-          <p style={{ color: "#555555", lineHeight: "1.6" }}>
-            {successMessage}
-          </p>
-
-          {bookingId && (
-            <p style={{ fontWeight: "bold", fontSize: "18px", marginTop: "25px" }}>
-              Booking ID: #{bookingId}
-            </p>
-          )}
+          <h3>Booking ID: #{bookingId}</h3>
 
           <div style={{
             background: "#f7f7f7",
-            borderRadius: "10px",
-            padding: "20px",
-            marginTop: "25px",
+            padding: 20,
+            borderRadius: 10,
             textAlign: "left",
+            lineHeight: 1.9,
           }}>
             <p><strong>Guest:</strong> {fullName}</p>
             <p><strong>Email:</strong> {email}</p>
             <p><strong>Phone:</strong> {phone}</p>
-            <p><strong>Hotel:</strong> {hotel?.hotel_name}</p>
-            <p><strong>Country:</strong> {hotel?.country || "Not provided"}</p>
-            <p><strong>Room:</strong> {room?.room_name || "Room"}</p>
+            <p><strong>Hotel:</strong> {hotel.hotel_name}</p>
+            <p><strong>Country:</strong> {hotel.country || "Not provided"}</p>
+            <p><strong>Room:</strong> {room?.room_name}</p>
             <p><strong>Check-in:</strong> {checkIn}</p>
             <p><strong>Check-out:</strong> {checkOut}</p>
             <p><strong>Guests:</strong> {guests}</p>
             <p><strong>Rooms:</strong> {roomsBooked}</p>
             <p><strong>Nights:</strong> {nights}</p>
             <p><strong>Total:</strong> {formatMoney(totalPrice)}</p>
-            <p><strong>Payment method:</strong> Pay at hotel</p>
+            <p><strong>Payment:</strong> Pay at hotel</p>
             <p><strong>Payment status:</strong> Unpaid</p>
           </div>
 
-          <Link href="/hotels" style={{
-            display: "inline-block",
-            marginTop: "25px",
-            background: "#000000",
-            color: "#ffffff",
-            padding: "13px 25px",
-            borderRadius: "8px",
-            textDecoration: "none",
-            fontWeight: "bold",
-          }}>
+          <Link
+            href="/hotels"
+            style={{
+              display: "inline-block",
+              marginTop: 25,
+              background: "#000",
+              color: "#fff",
+              padding: "13px 25px",
+              borderRadius: 8,
+              textDecoration: "none",
+              fontWeight: "bold",
+            }}
+          >
             Back to Hotels
           </Link>
         </div>
@@ -435,38 +383,17 @@ export default function BookingPage() {
     );
   }
 
-  if (!hotel || !room) {
+  if (rooms.length === 0) {
     return (
       <main style={{
         minHeight: "100vh",
-        background: "#f7f7f7",
-        padding: "40px 20px",
+        padding: 40,
+        textAlign: "center",
         fontFamily: "Arial, sans-serif",
       }}>
-        <div style={{
-          maxWidth: "700px",
-          margin: "0 auto",
-          background: "#ffffff",
-          padding: "40px",
-          borderRadius: "12px",
-          textAlign: "center",
-        }}>
-          <h1>Booking unavailable</h1>
-          <p style={{ color: "#b00020", marginTop: "15px" }}>
-            {errorMessage || "The selected hotel or room could not be loaded."}
-          </p>
-          <Link href="/hotels" style={{
-            display: "inline-block",
-            marginTop: "20px",
-            background: "#000000",
-            color: "#ffffff",
-            padding: "12px 20px",
-            borderRadius: "8px",
-            textDecoration: "none",
-          }}>
-            Back to Hotels
-          </Link>
-        </div>
+        <h1>No rooms available</h1>
+        <p>This hotel has not added any rooms yet.</p>
+        <Link href={`/hotels/${hotel.id}`}>Back to Hotel</Link>
       </main>
     );
   }
@@ -478,21 +405,22 @@ export default function BookingPage() {
       fontFamily: "Arial, sans-serif",
     }}>
       <header style={{
-        background: "#ffffff",
+        background: "#fff",
         borderBottom: "1px solid #e5e5e5",
         padding: "18px 30px",
       }}>
         <div style={{
-          maxWidth: "1100px",
+          maxWidth: 1100,
           margin: "0 auto",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          gap: 15,
         }}>
           <Link href="/hotels" style={{
             textDecoration: "none",
-            color: "#000000",
-            fontSize: "26px",
+            color: "#000",
+            fontSize: 26,
             fontWeight: "bold",
           }}>
             Rate-It
@@ -500,7 +428,7 @@ export default function BookingPage() {
 
           <Link href={`/hotels/${hotel.id}`} style={{
             textDecoration: "none",
-            color: "#333333",
+            color: "#333",
           }}>
             ← Back to Hotel
           </Link>
@@ -508,124 +436,143 @@ export default function BookingPage() {
       </header>
 
       <section style={{
-        maxWidth: "1000px",
+        maxWidth: 1000,
         margin: "0 auto",
         padding: "40px 20px",
       }}>
         <div style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-          gap: "25px",
+          gap: 25,
         }}>
           <div style={{
-            background: "#ffffff",
-            padding: "30px",
-            borderRadius: "14px",
+            background: "#fff",
+            padding: 30,
+            borderRadius: 14,
             border: "1px solid #e5e5e5",
           }}>
-            <h1 style={{ margin: "0 0 10px", fontSize: "30px" }}>
+            <h1 style={{ fontSize: 30, marginTop: 0 }}>
               Complete your booking
             </h1>
 
-            <p style={{ color: "#666666", marginBottom: "30px" }}>
-              {hotel.hotel_name}
-            </p>
-
-            <div style={{
-              background: "#f7f7f7",
-              padding: "20px",
-              borderRadius: "10px",
-              marginBottom: "25px",
-            }}>
-              <h2 style={{ margin: "0 0 8px", fontSize: "21px" }}>
-                {room.room_name || "Selected room"}
-              </h2>
-
-              {room.description && (
-                <p style={{ color: "#666666", lineHeight: "1.5" }}>
-                  {room.description}
-                </p>
-              )}
-
-              <p style={{
-                fontWeight: "bold",
-                fontSize: "20px",
-                marginBottom: 0,
-              }}>
-                {formatMoney(pricePerNight)} per night
-              </p>
-            </div>
+            <p style={{ color: "#666" }}>{hotel.hotel_name}</p>
 
             <form onSubmit={handleBooking}>
-              <h2 style={{ fontSize: "21px", marginBottom: "18px" }}>
-                Guest details
+              <h2 style={{ fontSize: 21, marginTop: 28 }}>
+                Select your room
               </h2>
 
-              <label style={{ display: "block", fontWeight: "bold", marginBottom: "7px" }}>
+              <label style={{
+                display: "block",
+                fontWeight: "bold",
+                marginBottom: 8,
+              }}>
+                Available room types
+              </label>
+
+              <select
+                value={selectedRoomId}
+                onChange={(event) => {
+                  setSelectedRoomId(event.target.value);
+                  setRoomsBooked(1);
+                }}
+                required
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  padding: 13,
+                  border: "1px solid #ccc",
+                  borderRadius: 8,
+                  marginBottom: 18,
+                  fontSize: 15,
+                  background: "#fff",
+                }}
+              >
+                {rooms.map((item) => (
+                  <option
+                    key={item.id}
+                    value={String(item.id)}
+                    disabled={
+                      item.available_rooms !== null &&
+                      item.available_rooms < 1
+                    }
+                  >
+                    {item.room_name || "Room"} — {formatMoney(Number(item.price || 0))}
+                    {item.available_rooms !== null
+                      ? ` (${item.available_rooms} available)`
+                      : ""}
+                  </option>
+                ))}
+              </select>
+
+              {room && (
+                <div style={{
+                  background: "#f7f7f7",
+                  padding: 18,
+                  borderRadius: 10,
+                  marginBottom: 25,
+                }}>
+                  <h3 style={{ marginTop: 0 }}>
+                    {room.room_name || "Selected room"}
+                  </h3>
+
+                  {room.description && (
+                    <p style={{ color: "#666", lineHeight: 1.5 }}>
+                      {room.description}
+                    </p>
+                  )}
+
+                  <p style={{ fontWeight: "bold", fontSize: 20 }}>
+                    {formatMoney(pricePerNight)} per night
+                  </p>
+
+                  <p style={{ color: "#555" }}>
+                    Available rooms: {room.available_rooms ?? "Not specified"}
+                  </p>
+                </div>
+              )}
+
+              <h2 style={{ fontSize: 21 }}>Guest details</h2>
+
+              <label style={{ display: "block", fontWeight: "bold", marginBottom: 7 }}>
                 Full name
               </label>
               <input
                 type="text"
                 value={fullName}
                 onChange={(event) => setFullName(event.target.value)}
-                placeholder="Enter your full name"
                 required
-                style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "13px",
-                  border: "1px solid #cccccc",
-                  borderRadius: "8px",
-                  marginBottom: "18px",
-                  fontSize: "15px",
-                }}
+                placeholder="Enter your full name"
+                style={inputStyle}
               />
 
-              <label style={{ display: "block", fontWeight: "bold", marginBottom: "7px" }}>
+              <label style={{ display: "block", fontWeight: "bold", marginBottom: 7 }}>
                 Email address
               </label>
               <input
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="Enter your email"
                 required
-                style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "13px",
-                  border: "1px solid #cccccc",
-                  borderRadius: "8px",
-                  marginBottom: "18px",
-                  fontSize: "15px",
-                }}
+                placeholder="Enter your email"
+                style={inputStyle}
               />
 
-              <label style={{ display: "block", fontWeight: "bold", marginBottom: "7px" }}>
+              <label style={{ display: "block", fontWeight: "bold", marginBottom: 7 }}>
                 Phone number
               </label>
               <input
                 type="tel"
                 value={phone}
                 onChange={(event) => setPhone(event.target.value)}
-                placeholder="Enter your phone number"
                 required
-                style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "13px",
-                  border: "1px solid #cccccc",
-                  borderRadius: "8px",
-                  marginBottom: "28px",
-                  fontSize: "15px",
-                }}
+                placeholder="Enter your phone number"
+                style={{ ...inputStyle, marginBottom: 25 }}
               />
 
-              <h2 style={{ fontSize: "21px", marginBottom: "18px" }}>
-                Stay details
-              </h2>
+              <h2 style={{ fontSize: 21 }}>Stay details</h2>
 
-              <label style={{ display: "block", fontWeight: "bold", marginBottom: "7px" }}>
+              <label style={{ display: "block", fontWeight: "bold", marginBottom: 7 }}>
                 Check-in
               </label>
               <input
@@ -634,38 +581,22 @@ export default function BookingPage() {
                 onChange={(event) => setCheckIn(event.target.value)}
                 min={new Date().toISOString().split("T")[0]}
                 required
-                style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "13px",
-                  border: "1px solid #cccccc",
-                  borderRadius: "8px",
-                  marginBottom: "18px",
-                  fontSize: "15px",
-                }}
+                style={inputStyle}
               />
 
-              <label style={{ display: "block", fontWeight: "bold", marginBottom: "7px" }}>
+              <label style={{ display: "block", fontWeight: "bold", marginBottom: 7 }}>
                 Check-out
               </label>
               <input
                 type="date"
                 value={checkOut}
                 onChange={(event) => setCheckOut(event.target.value)}
-                min={checkIn || undefined}
+                min={checkIn || new Date().toISOString().split("T")[0]}
                 required
-                style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "13px",
-                  border: "1px solid #cccccc",
-                  borderRadius: "8px",
-                  marginBottom: "18px",
-                  fontSize: "15px",
-                }}
+                style={inputStyle}
               />
 
-              <label style={{ display: "block", fontWeight: "bold", marginBottom: "7px" }}>
+              <label style={{ display: "block", fontWeight: "bold", marginBottom: 7 }}>
                 Number of guests
               </label>
               <input
@@ -674,53 +605,34 @@ export default function BookingPage() {
                 value={guests}
                 onChange={(event) => setGuests(Math.max(1, Number(event.target.value)))}
                 required
-                style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "13px",
-                  border: "1px solid #cccccc",
-                  borderRadius: "8px",
-                  marginBottom: "18px",
-                  fontSize: "15px",
-                }}
+                style={inputStyle}
               />
 
-              <label style={{ display: "block", fontWeight: "bold", marginBottom: "7px" }}>
+              <label style={{ display: "block", fontWeight: "bold", marginBottom: 7 }}>
                 Number of rooms
               </label>
               <input
                 type="number"
                 min="1"
-                max={room.available_rooms !== null ? room.available_rooms : undefined}
+                max={room?.available_rooms ?? undefined}
                 value={roomsBooked}
                 onChange={(event) => setRoomsBooked(Math.max(1, Number(event.target.value)))}
                 required
-                style={{
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "13px",
-                  border: "1px solid #cccccc",
-                  borderRadius: "8px",
-                  marginBottom: "25px",
-                  fontSize: "15px",
-                }}
+                style={{ ...inputStyle, marginBottom: 25 }}
               />
 
-              <h2 style={{ fontSize: "21px", marginBottom: "12px" }}>
-                Payment
-              </h2>
+              <h2 style={{ fontSize: 21 }}>Payment</h2>
 
               <div style={{
-                border: "1px solid #dddddd",
-                borderRadius: "10px",
-                padding: "16px",
-                marginBottom: "25px",
+                border: "1px solid #ddd",
+                borderRadius: 10,
+                padding: 16,
+                marginBottom: 25,
                 background: "#fafafa",
               }}>
                 <label style={{
                   display: "flex",
-                  alignItems: "flex-start",
-                  gap: "12px",
+                  gap: 12,
                   cursor: "pointer",
                 }}>
                   <input
@@ -729,18 +641,17 @@ export default function BookingPage() {
                     value="pay_at_hotel"
                     checked={paymentMethod === "pay_at_hotel"}
                     onChange={() => setPaymentMethod("pay_at_hotel")}
-                    style={{ marginTop: "4px" }}
                   />
                   <span>
                     <strong>Pay at hotel</strong>
                     <span style={{
                       display: "block",
-                      color: "#666666",
-                      fontSize: "14px",
-                      marginTop: "5px",
-                      lineHeight: "1.5",
+                      color: "#666",
+                      fontSize: 14,
+                      marginTop: 5,
+                      lineHeight: 1.5,
                     }}>
-                      Pay the hotel directly when you arrive. Rate-It will not collect or store your card details for this booking.
+                      Pay the hotel directly when you arrive.
                     </span>
                   </span>
                 </label>
@@ -751,10 +662,9 @@ export default function BookingPage() {
                   background: "#fff0f0",
                   border: "1px solid #ffcccc",
                   color: "#b00020",
-                  padding: "12px",
-                  borderRadius: "8px",
-                  marginBottom: "18px",
-                  fontSize: "14px",
+                  padding: 12,
+                  borderRadius: 8,
+                  marginBottom: 18,
                 }}>
                   {errorMessage}
                 </div>
@@ -762,15 +672,15 @@ export default function BookingPage() {
 
               <button
                 type="submit"
-                disabled={booking}
+                disabled={booking || !room || (room.available_rooms !== null && room.available_rooms < 1)}
                 style={{
                   width: "100%",
-                  padding: "15px",
-                  borderRadius: "8px",
+                  padding: 15,
+                  borderRadius: 8,
                   border: "none",
-                  background: booking ? "#555555" : "#000000",
-                  color: "#ffffff",
-                  fontSize: "16px",
+                  background: booking ? "#555" : "#000",
+                  color: "#fff",
+                  fontSize: 16,
                   fontWeight: "bold",
                   cursor: booking ? "not-allowed" : "pointer",
                 }}
@@ -781,13 +691,13 @@ export default function BookingPage() {
           </div>
 
           <div style={{
-            background: "#ffffff",
-            padding: "30px",
-            borderRadius: "14px",
+            background: "#fff",
+            padding: 30,
+            borderRadius: 14,
             border: "1px solid #e5e5e5",
             height: "fit-content",
           }}>
-            <h2 style={{ marginTop: 0, fontSize: "24px" }}>
+            <h2 style={{ marginTop: 0, fontSize: 24 }}>
               Booking summary
             </h2>
 
@@ -796,12 +706,12 @@ export default function BookingPage() {
             <p><strong>Phone:</strong> {phone || "Not entered"}</p>
             <p><strong>Hotel:</strong> {hotel.hotel_name}</p>
             <p><strong>Country:</strong> {hotel.country || "Not provided"}</p>
-            <p><strong>Location:</strong> {hotel.location || "Location not provided"}</p>
-            <p><strong>Room:</strong> {room.room_name || "Room"}</p>
+            <p><strong>Location:</strong> {hotel.location || "Not provided"}</p>
+            <p><strong>Room:</strong> {room?.room_name || "Select a room"}</p>
 
             <hr style={{
               border: 0,
-              borderTop: "1px solid #eeeeee",
+              borderTop: "1px solid #eee",
               margin: "20px 0",
             }} />
 
@@ -814,26 +724,22 @@ export default function BookingPage() {
 
             <hr style={{
               border: 0,
-              borderTop: "1px solid #eeeeee",
+              borderTop: "1px solid #eee",
               margin: "20px 0",
             }} />
 
-            <p style={{
-              fontSize: "25px",
-              fontWeight: "bold",
-              marginBottom: "10px",
-            }}>
+            <p style={{ fontSize: 25, fontWeight: "bold" }}>
               Total: {totalPrice > 0 ? formatMoney(totalPrice) : "—"}
             </p>
 
             <p><strong>Payment method:</strong> Pay at hotel</p>
 
             <p style={{
-              color: "#666666",
-              fontSize: "14px",
-              lineHeight: "1.5",
+              color: "#666",
+              fontSize: 14,
+              lineHeight: 1.5,
             }}>
-              Payment is made directly to the hotel. Rate-It does not collect card details on this booking page.
+              Payment is made directly to the hotel.
             </p>
           </div>
         </div>
@@ -841,3 +747,13 @@ export default function BookingPage() {
     </main>
   );
 }
+
+const inputStyle: React.CSSProperties = {
+  width: "100%",
+  boxSizing: "border-box",
+  padding: 13,
+  border: "1px solid #ccc",
+  borderRadius: 8,
+  marginBottom: 18,
+  fontSize: 15,
+};
