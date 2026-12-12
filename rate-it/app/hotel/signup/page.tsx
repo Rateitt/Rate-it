@@ -9,6 +9,7 @@ export default function HotelSignupPage() {
 
   const [hotelName, setHotelName] = useState("");
   const [location, setLocation] = useState("");
+  const [country, setCountry] = useState("Uganda");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -39,6 +40,12 @@ export default function HotelSignupPage() {
     const { data, error: signupError } = await supabase.auth.signUp({
       email: email.trim(),
       password,
+      options: {
+        data: {
+          hotel_name: hotelName.trim(),
+          country,
+        },
+      },
     });
 
     if (signupError) {
@@ -57,6 +64,7 @@ export default function HotelSignupPage() {
       user_id: data.user.id,
       hotel_name: hotelName.trim(),
       location: location.trim(),
+      country,
     });
 
     if (hotelError) {
@@ -79,6 +87,21 @@ export default function HotelSignupPage() {
     );
   }
 
+  const inputStyle = {
+    width: "100%",
+    padding: "12px",
+    marginBottom: "18px",
+    border: "1px solid #d0d0d0",
+    borderRadius: "8px",
+    boxSizing: "border-box" as const,
+  };
+
+  const labelStyle = {
+    display: "block",
+    marginBottom: "8px",
+    fontWeight: "600" as const,
+  };
+
   return (
     <main
       style={{
@@ -100,12 +123,7 @@ export default function HotelSignupPage() {
           boxShadow: "0 8px 30px rgba(0, 0, 0, 0.08)",
         }}
       >
-        <h1
-          style={{
-            textAlign: "center",
-            marginBottom: "8px",
-          }}
-        >
+        <h1 style={{ textAlign: "center", marginBottom: "8px" }}>
           Rate-It
         </h1>
 
@@ -120,14 +138,7 @@ export default function HotelSignupPage() {
         </p>
 
         <form onSubmit={handleSignup}>
-          <label
-            htmlFor="hotelName"
-            style={{
-              display: "block",
-              marginBottom: "8px",
-              fontWeight: "600",
-            }}
-          >
+          <label htmlFor="hotelName" style={labelStyle}>
             Hotel Name
           </label>
 
@@ -138,23 +149,28 @@ export default function HotelSignupPage() {
             onChange={(event) => setHotelName(event.target.value)}
             placeholder="Your hotel name"
             required
-            style={{
-              width: "100%",
-              padding: "12px",
-              marginBottom: "18px",
-              border: "1px solid #d0d0d0",
-              borderRadius: "8px",
-            }}
+            style={inputStyle}
           />
 
-          <label
-            htmlFor="location"
-            style={{
-              display: "block",
-              marginBottom: "8px",
-              fontWeight: "600",
-            }}
+          <label htmlFor="country" style={labelStyle}>
+            Country
+          </label>
+
+          <select
+            id="country"
+            value={country}
+            onChange={(event) => setCountry(event.target.value)}
+            required
+            style={inputStyle}
           >
+            <option value="Uganda">Uganda</option>
+            <option value="Kenya">Kenya</option>
+            <option value="Tanzania">Tanzania (including Zanzibar)</option>
+            <option value="Rwanda">Rwanda</option>
+            <option value="Ethiopia">Ethiopia</option>
+          </select>
+
+          <label htmlFor="location" style={labelStyle}>
             Hotel Location
           </label>
 
@@ -163,25 +179,12 @@ export default function HotelSignupPage() {
             type="text"
             value={location}
             onChange={(event) => setLocation(event.target.value)}
-            placeholder="City, country"
+            placeholder="City or town"
             required
-            style={{
-              width: "100%",
-              padding: "12px",
-              marginBottom: "18px",
-              border: "1px solid #d0d0d0",
-              borderRadius: "8px",
-            }}
+            style={inputStyle}
           />
 
-          <label
-            htmlFor="email"
-            style={{
-              display: "block",
-              marginBottom: "8px",
-              fontWeight: "600",
-            }}
-          >
+          <label htmlFor="email" style={labelStyle}>
             Hotel Email
           </label>
 
@@ -193,23 +196,10 @@ export default function HotelSignupPage() {
             placeholder="hotel@example.com"
             autoComplete="email"
             required
-            style={{
-              width: "100%",
-              padding: "12px",
-              marginBottom: "18px",
-              border: "1px solid #d0d0d0",
-              borderRadius: "8px",
-            }}
+            style={inputStyle}
           />
 
-          <label
-            htmlFor="password"
-            style={{
-              display: "block",
-              marginBottom: "8px",
-              fontWeight: "600",
-            }}
-          >
+          <label htmlFor="password" style={labelStyle}>
             Password
           </label>
 
@@ -221,23 +211,10 @@ export default function HotelSignupPage() {
             placeholder="Create a password"
             autoComplete="new-password"
             required
-            style={{
-              width: "100%",
-              padding: "12px",
-              marginBottom: "18px",
-              border: "1px solid #d0d0d0",
-              borderRadius: "8px",
-            }}
+            style={inputStyle}
           />
 
-          <label
-            htmlFor="confirmPassword"
-            style={{
-              display: "block",
-              marginBottom: "8px",
-              fontWeight: "600",
-            }}
-          >
+          <label htmlFor="confirmPassword" style={labelStyle}>
             Confirm Password
           </label>
 
@@ -249,13 +226,7 @@ export default function HotelSignupPage() {
             placeholder="Confirm your password"
             autoComplete="new-password"
             required
-            style={{
-              width: "100%",
-              padding: "12px",
-              marginBottom: "18px",
-              border: "1px solid #d0d0d0",
-              borderRadius: "8px",
-            }}
+            style={inputStyle}
           />
 
           {error && (
