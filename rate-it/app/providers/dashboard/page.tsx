@@ -21,6 +21,7 @@ type Provider = {
   provider_type: string;
   email: string;
   verification_status: string;
+  country?: string | null;
 };
 
 type ProviderNotification = {
@@ -42,6 +43,25 @@ type PayoutDetails = {
   bank_account_name: string;
   bank_account_number: string;
 };
+
+const COUNTRIES = [
+  "Uganda",
+  "Kenya",
+  "Tanzania",
+  "Rwanda",
+  "Ethiopia",
+];
+
+function currencyForCountry(country: string) {
+  const normalized = country.trim().toLowerCase();
+
+  if (normalized === "kenya") return "KES";
+  if (normalized === "tanzania") return "TZS";
+  if (normalized === "rwanda") return "RWF";
+  if (normalized === "ethiopia") return "ETB";
+
+  return "UGX";
+}
 
 const emptyPayoutDetails: PayoutDetails = {
   payout_method: "mobile_money",
@@ -379,6 +399,19 @@ export default function ProviderDashboard() {
       setIsHotelOwner(false);
       setHotelIds([]);
 
+      // Use the provider's registered country as the initial car-listing country.
+      const providerCountry = COUNTRIES.find(
+        (country) =>
+          country.toLowerCase() ===
+          String(profile.country || "").trim().toLowerCase()
+      ) || "Uganda";
+
+      setVehicle((current) => ({
+        ...current,
+        country: providerCountry,
+        currency: currencyForCountry(providerCountry),
+      }));
+
       const { data: payoutDetailsData, error: payoutDetailsError } =
         await supabase
           .from("provider_payout_details")
@@ -629,7 +662,7 @@ export default function ProviderDashboard() {
           city: vehicle.city,
           pickup_location: vehicle.pickup_location,
           price_per_day: Number(vehicle.price_per_day),
-          currency: vehicle.currency,
+          currency: currencyForCountry(vehicle.country),
           features: vehicle.features
             .split(",")
             .map((item) => item.trim())
@@ -843,6 +876,11 @@ export default function ProviderDashboard() {
           <strong>Provider type:</strong>{" "}
           {bookingTypeLabel(provider.provider_type)}
         </p>
+        {provider.country && (
+          <p>
+            <strong>Registered country:</strong> {provider.country}
+          </p>
+        )}
         <p>
           <strong>Email:</strong> {provider.email}
         </p>
@@ -1133,13 +1171,47 @@ export default function ProviderDashboard() {
                   <input required type="number" min="1" placeholder="Seats" className="rounded border p-3" value={vehicle.seats} onChange={(e) => setVehicle({ ...vehicle, seats: e.target.value })} />
                   <input required placeholder="Transmission" className="rounded border p-3" value={vehicle.transmission} onChange={(e) => setVehicle({ ...vehicle, transmission: e.target.value })} />
                   <input required placeholder="Fuel type" className="rounded border p-3" value={vehicle.fuel_type} onChange={(e) => setVehicle({ ...vehicle, fuel_type: e.target.value })} />
-                  <input required placeholder="Country" className="rounded border p-3" value={vehicle.country} onChange={(e) => setVehicle({ ...vehicle, country: e.target.value })} />
+
+                  <select
+                    required
+                    className="rounded border p-3"
+                    value={vehicle.country}
+                    onChange={(e) => {
+                      const country = e.target.value;
+                      setVehicle((current) => ({
+                        ...current,
+                        country,
+                        currency: currencyForCountry(country),
+                      }));
+                    }}
+                  >
+                    {COUNTRIES.map((country) => (
+                      <option key={country} value={country}>
+                        {country}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <input required placeholder="City" className="w-full rounded border p-3" value={vehicle.city} onChange={(e) => setVehicle({ ...vehicle, city: e.target.value })} />
                 <input required placeholder="Pickup location" className="w-full rounded border p-3" value={vehicle.pickup_location} onChange={(e) => setVehicle({ ...vehicle, pickup_location: e.target.value })} />
                 <input required type="number" min="1" placeholder="Price per day" className="w-full rounded border p-3" value={vehicle.price_per_day} onChange={(e) => setVehicle({ ...vehicle, price_per_day: e.target.value })} />
-                <input required placeholder="Currency e.g. UGX" className="w-full rounded border p-3" value={vehicle.currency} onChange={(e) => setVehicle({ ...vehicle, currency: e.target.value })} />
+
+                <div>
+                  <label className="mb-1 block text-sm font-semibold">
+                    Listing currency
+                  </label>
+                  <input
+                    readOnly
+                    aria-label="Automatically selected currency"
+                    className="w-full rounded border bg-gray-100 p-3 text-gray-700"
+                    value={vehicle.currency}
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Currency is automatically selected based on the country.
+                  </p>
+                </div>
+
                 <input placeholder="Features separated by commas" className="w-full rounded border p-3" value={vehicle.features} onChange={(e) => setVehicle({ ...vehicle, features: e.target.value })} />
               </>
             )}
