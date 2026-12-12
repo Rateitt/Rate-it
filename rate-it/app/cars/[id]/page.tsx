@@ -36,8 +36,60 @@ type Review = {
   created_at: string;
 };
 
+function getVehicleCountry(vehicle: Vehicle): string {
+  if (vehicle.country?.trim()) {
+    return vehicle.country.trim();
+  }
+
+  const location = [
+    vehicle.city,
+    vehicle.pickup_location,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  const countries = [
+    "Ethiopia",
+    "Uganda",
+    "Kenya",
+    "Tanzania",
+    "Rwanda",
+  ];
+
+  return (
+    countries.find((country) =>
+      location.includes(country.toLowerCase())
+    ) || ""
+  );
+}
+
+function getVehicleCurrency(vehicle: Vehicle): string {
+  if (vehicle.currency?.trim()) {
+    return vehicle.currency.trim();
+  }
+
+  const country = getVehicleCountry(vehicle).toLowerCase();
+
+  switch (country) {
+    case "ethiopia":
+      return "ETB";
+    case "kenya":
+      return "KES";
+    case "tanzania":
+      return "TZS";
+    case "rwanda":
+      return "RWF";
+    case "uganda":
+    default:
+      return "UGX";
+  }
+}
+
 function isVerified(vehicle: Vehicle): boolean {
-  return (vehicle.verification_status || "").toLowerCase() === "approved";
+  return (
+    (vehicle.verification_status || "").toLowerCase() === "approved"
+  );
 }
 
 export default function CarDetailsPage() {
@@ -102,8 +154,10 @@ export default function CarDetailsPage() {
 
   const averageRating =
     reviews.length > 0
-      ? reviews.reduce((total, review) => total + review.rating, 0) /
-        reviews.length
+      ? reviews.reduce(
+          (total, review) => total + review.rating,
+          0
+        ) / reviews.length
       : 0;
 
   if (loading) {
@@ -113,8 +167,12 @@ export default function CarDetailsPage() {
   if (error || !car) {
     return (
       <main className="min-h-screen p-10 text-center">
-        <h1 className="text-2xl font-bold mb-4">Vehicle unavailable</h1>
+        <h1 className="text-2xl font-bold mb-4">
+          Vehicle unavailable
+        </h1>
+
         <p className="text-gray-600 mb-6">{error}</p>
+
         <button
           onClick={() => router.push("/cars")}
           className="bg-blue-700 text-white px-6 py-3 rounded-lg"
@@ -128,6 +186,15 @@ export default function CarDetailsPage() {
   const vehicleType = car.vehicle_type || car.type || "Vehicle";
   const fuel = car.fuel_type || "Not specified";
   const verified = isVerified(car);
+  const country = getVehicleCountry(car);
+  const currency = getVehicleCurrency(car);
+
+  const location = [
+    car.city,
+    country,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -136,6 +203,7 @@ export default function CarDetailsPage() {
           <a href="/" className="text-2xl font-bold text-blue-700">
             Rate-It
           </a>
+
           <a href="/cars" className="text-blue-700 font-semibold">
             All cars
           </a>
@@ -163,7 +231,7 @@ export default function CarDetailsPage() {
         </div>
 
         <p className="text-gray-600 mb-7">
-          {car.city}, {car.country}
+          {location || car.pickup_location || "Location not specified"}
         </p>
 
         {photos.length > 0 ? (
@@ -179,26 +247,57 @@ export default function CarDetailsPage() {
           </div>
         ) : (
           <div className="bg-gray-200 rounded-xl h-64 flex items-center justify-center mb-8">
-            <p className="text-gray-500">Vehicle photos not available</p>
+            <p className="text-gray-500">
+              Vehicle photos not available
+            </p>
           </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <section className="md:col-span-2 bg-white border rounded-xl p-6">
-            <h2 className="text-xl font-bold mb-5">Vehicle details</h2>
+            <h2 className="text-xl font-bold mb-5">
+              Vehicle details
+            </h2>
 
             <div className="grid grid-cols-2 gap-5 text-gray-700">
-              <p><strong>Year:</strong> {car.year || "Not specified"}</p>
-              <p><strong>Type:</strong> {vehicleType}</p>
-              <p><strong>Seats:</strong> {car.seats || "Not specified"}</p>
-              <p><strong>Transmission:</strong> {car.transmission || "Not specified"}</p>
-              <p><strong>Fuel:</strong> {fuel}</p>
-              <p><strong>Pickup:</strong> {car.pickup_location || "Contact provider"}</p>
+              <p>
+                <strong>Year:</strong>{" "}
+                {car.year || "Not specified"}
+              </p>
+
+              <p>
+                <strong>Type:</strong> {vehicleType}
+              </p>
+
+              <p>
+                <strong>Seats:</strong>{" "}
+                {car.seats || "Not specified"}
+              </p>
+
+              <p>
+                <strong>Transmission:</strong>{" "}
+                {car.transmission || "Not specified"}
+              </p>
+
+              <p>
+                <strong>Fuel:</strong> {fuel}
+              </p>
+
+              <p>
+                <strong>Pickup:</strong>{" "}
+                {car.pickup_location || "Contact provider"}
+              </p>
+
+              <p>
+                <strong>Country:</strong>{" "}
+                {country || "Not specified"}
+              </p>
             </div>
 
             {car.features && (
               <div className="mt-7">
                 <h3 className="font-bold mb-3">Features</h3>
+
                 {Array.isArray(car.features) ? (
                   <ul className="list-disc pl-5 text-gray-600">
                     {car.features.map((feature, index) => (
@@ -206,19 +305,28 @@ export default function CarDetailsPage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-gray-600">{car.features}</p>
+                  <p className="text-gray-600">
+                    {car.features}
+                  </p>
                 )}
               </div>
             )}
           </section>
 
           <aside className="bg-white border rounded-xl p-6 h-fit">
-            <p className="text-gray-500 mb-2">Rental price</p>
-            <p className="text-2xl font-bold text-blue-800 mb-1">
-              {car.currency || "UGX"}{" "}
-              {car.price_per_day?.toLocaleString() || "Contact provider"}
+            <p className="text-gray-500 mb-2">
+              Rental price
             </p>
-            <p className="text-sm text-gray-500 mb-6">Per day</p>
+
+            <p className="text-2xl font-bold text-blue-800 mb-1">
+              {currency}{" "}
+              {car.price_per_day?.toLocaleString() ||
+                "Contact provider"}
+            </p>
+
+            <p className="text-sm text-gray-500 mb-6">
+              Per day
+            </p>
 
             <button
               onClick={() => router.push(`/cars/${car.id}/book`)}
@@ -234,10 +342,14 @@ export default function CarDetailsPage() {
         </div>
 
         <section className="mt-9 bg-white border rounded-xl p-6 sm:p-8">
-          <h2 className="text-2xl font-bold">Customer Reviews</h2>
+          <h2 className="text-2xl font-bold">
+            Customer Reviews
+          </h2>
 
           {reviewsLoading ? (
-            <p className="mt-4 text-gray-600">Loading customer reviews...</p>
+            <p className="mt-4 text-gray-600">
+              Loading customer reviews...
+            </p>
           ) : reviews.length === 0 ? (
             <p className="mt-4 text-gray-600">
               No approved customer reviews yet.
@@ -249,11 +361,13 @@ export default function CarDetailsPage() {
                   <span className="text-3xl font-bold">
                     {averageRating.toFixed(1)}
                   </span>
+
                   <span className="text-xl tracking-wide text-yellow-500">
                     {"★".repeat(Math.round(averageRating))}
                     {"☆".repeat(5 - Math.round(averageRating))}
                   </span>
                 </div>
+
                 <p className="mt-1 text-sm text-gray-600">
                   Based on {reviews.length} approved review
                   {reviews.length === 1 ? "" : "s"}
@@ -267,9 +381,14 @@ export default function CarDetailsPage() {
                     className="border-b pb-5 last:border-b-0"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold">Verified customer</span>
+                      <span className="font-semibold">
+                        Verified customer
+                      </span>
+
                       <span className="text-sm text-gray-500">
-                        {new Date(review.created_at).toLocaleDateString()}
+                        {new Date(
+                          review.created_at
+                        ).toLocaleDateString()}
                       </span>
                     </div>
 
