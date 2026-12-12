@@ -16,6 +16,14 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 );
 
+const countries = [
+  "Uganda",
+  "Kenya",
+  "Tanzania",
+  "Rwanda",
+  "Ethiopia",
+];
+
 function getValue(item: RecordData, keys: string[]): string {
   for (const key of keys) {
     const value = item[key];
@@ -84,6 +92,14 @@ export default function PropertiesPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [type, setType] = useState("All");
+  const [country, setCountry] = useState("");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+
+    setSearch(params.get("destination") || "");
+    setCountry(params.get("country") || "");
+  }, []);
 
   useEffect(() => {
     async function loadProperties() {
@@ -128,6 +144,9 @@ export default function PropertiesPage() {
   }, []);
 
   const filteredProperties = useMemo(() => {
+    const searchText = search.trim().toLowerCase();
+    const selectedCountry = country.trim().toLowerCase();
+
     return properties
       .filter((property) => {
         const name = getValue(property, [
@@ -141,7 +160,11 @@ export default function PropertiesPage() {
           "location",
           "city",
           "address",
+        ]);
+
+        const propertyCountry = getValue(property, [
           "country",
+          "country_name",
         ]);
 
         const propertyType = getValue(property, [
@@ -150,10 +173,22 @@ export default function PropertiesPage() {
           "category",
         ]);
 
+        if (selectedCountry) {
+          const normalizedPropertyCountry = propertyCountry.trim().toLowerCase();
+          const normalizedLocation = location.trim().toLowerCase();
+
+          const countryMatches = normalizedPropertyCountry
+            ? normalizedPropertyCountry === selectedCountry
+            : normalizedLocation.includes(selectedCountry);
+
+          if (!countryMatches) return false;
+        }
+
         const matchesSearch =
-          `${name} ${location} ${propertyType}`
+          !searchText ||
+          `${name} ${location} ${propertyCountry} ${propertyType}`
             .toLowerCase()
-            .includes(search.toLowerCase());
+            .includes(searchText);
 
         const matchesType =
           type === "All" ||
@@ -162,12 +197,9 @@ export default function PropertiesPage() {
         return matchesSearch && matchesType;
       })
       .sort((a, b) => {
-        return (
-          Number(isPremiumActive(b)) -
-          Number(isPremiumActive(a))
-        );
+        return Number(isPremiumActive(b)) - Number(isPremiumActive(a));
       });
-  }, [properties, search, type]);
+  }, [properties, search, type, country]);
 
   function propertyImage(property: RecordData): string {
     const propertyId = getValue(property, ["id"]);
@@ -206,6 +238,36 @@ export default function PropertiesPage() {
       ) / propertyReviews.length;
 
     return average.toFixed(1);
+  }
+
+  function updateFilters(
+    nextCountry: string,
+    nextSearch: string
+  ) {
+    setCountry(nextCountry);
+    setSearch(nextSearch);
+
+    const params = new URLSearchParams(window.location.search);
+
+    if (nextCountry) {
+      params.set("country", nextCountry);
+    } else {
+      params.delete("country");
+    }
+
+    if (nextSearch.trim()) {
+      params.set("destination", nextSearch.trim());
+    } else {
+      params.delete("destination");
+    }
+
+    const query = params.toString();
+
+    window.history.replaceState(
+      {},
+      "",
+      query ? `/properties?${query}` : "/properties"
+    );
   }
 
   return (
@@ -248,16 +310,38 @@ export default function PropertiesPage() {
           </p>
 
           <div className="bg-white rounded-xl p-3 flex flex-col md:flex-row gap-3 max-w-3xl mx-auto">
+            <select
+              value={country}
+              onChange={(e) =>
+                updateFilters(e.target.value, search)
+              }
+              className="p-3 text-gray-900 border rounded-lg md:w-48"
+            >
+              <option value="">All countries</option>
+
+              {countries.map((item) => (
+                <option key={item} value={item}>
+                  {item === "Tanzania"
+                    ? "Tanzania (including Zanzibar)"
+                    : item}
+                </option>
+              ))}
+            </select>
+
             <input
               type="search"
               placeholder="Where do you want to stay?"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) =>
+                updateFilters(country, e.target.value)
+              }
               className="flex-1 p-3 text-gray-900 outline-none"
             />
 
             <button
-              onClick={() => setSearch(search.trim())}
+              onClick={() =>
+                updateFilters(country, search.trim())
+              }
               className="bg-blue-700 text-white px-8 py-3 rounded-lg font-semibold"
             >
               Search
@@ -270,7 +354,11 @@ export default function PropertiesPage() {
         <div className="flex flex-col md:flex-row justify-between gap-5 mb-8">
           <div>
             <h2 className="text-2xl font-bold">
-              Explore properties
+              {country
+                ? `Properties in ${country}`
+                : search
+                  ? `Properties for ${search}`
+                  : "Explore properties"}
             </h2>
 
             <p className="text-gray-500 mt-2">
@@ -278,17 +366,24 @@ export default function PropertiesPage() {
             </p>
           </div>
 
-          <select
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-            className="border rounded-lg p-3 bg-white"
-          >
-            <option value="All">All properties</option>
-            <option value="Apartment">Apartments</option>
-            <option value="House">Houses</option>
-            <option value="Villa">Villas</option>
-            <option value="Holiday">Holiday homes</option>
-          </select>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm text-gray-500">
+              {filteredProperties.length} result
+              {filteredProperties.length === 1 ? "" : "s"}
+            </span>
+
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              className="border rounded-lg p-3 bg-white"
+            >
+              <option value="All">All properties</option>
+              <option value="Apartment">Apartments</option>
+              <option value="House">Houses</option>
+              <option value="Villa">Villas</option>
+              <option value="Holiday">Holiday homes</option>
+            </select>
+          </div>
         </div>
 
         {loading && (
@@ -319,7 +414,11 @@ export default function PropertiesPage() {
             </h3>
 
             <p className="text-gray-500">
-              Try another destination or check back later.
+              {country
+                ? `There are currently no properties listed in ${country}.`
+                : search
+                  ? `No properties match ${search}. Try another destination.`
+                  : "Properties will appear here when they are available."}
             </p>
           </div>
         )}
