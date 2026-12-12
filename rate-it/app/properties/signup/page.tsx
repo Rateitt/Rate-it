@@ -14,7 +14,8 @@ export default function ProviderSignup() {
 
   const [form, setForm] = useState({
     business_name: "",
-    provider_type: "car_rental",
+    provider_type: "property_rental",
+    country: "Ethiopia",
     contact_name: "",
     phone: "",
     email: "",
@@ -37,19 +38,22 @@ export default function ProviderSignup() {
     setMessage("");
 
     try {
+      const email = form.email.trim().toLowerCase();
+
       const {
         data: { user },
         error: signupError,
       } = await supabase.auth.signUp({
-        email: form.email.trim(),
+        email,
         password: form.password,
         options: {
           data: {
-            business_name: form.business_name,
+            business_name: form.business_name.trim(),
             provider_type: form.provider_type,
-            contact_name: form.contact_name,
-            phone: form.phone,
-            business_address: form.business_address,
+            country: form.country,
+            contact_name: form.contact_name.trim(),
+            phone: form.phone.trim(),
+            business_address: form.business_address.trim(),
           },
         },
       });
@@ -59,13 +63,15 @@ export default function ProviderSignup() {
 
       const {
         data: { session },
+        error: sessionError,
       } = await supabase.auth.getSession();
+
+      if (sessionError) throw sessionError;
 
       if (!session) {
         setMessage(
           "Your account has been created. Please confirm your email, then sign in. Your provider profile still needs to be created after sign-in."
         );
-        setLoading(false);
         return;
       }
 
@@ -75,16 +81,19 @@ export default function ProviderSignup() {
           user_id: user.id,
           business_name: form.business_name.trim(),
           provider_type: form.provider_type,
+          country: form.country,
           contact_name: form.contact_name.trim(),
           phone: form.phone.trim(),
-          email: form.email.trim(),
+          email,
           business_address: form.business_address.trim(),
           verification_status: "pending",
         });
 
       if (profileError) throw profileError;
 
-      setMessage("Registration successful! Your account is pending verification.");
+      setMessage(
+        "Registration successful! Your account is pending verification."
+      );
 
       setTimeout(() => {
         router.push("/providers/dashboard");
@@ -113,7 +122,9 @@ export default function ProviderSignup() {
 
         <form onSubmit={registerProvider} className="space-y-4">
           <div>
-            <label className="block font-medium mb-1">Business name</label>
+            <label className="block font-medium mb-1">
+              Business name
+            </label>
             <input
               name="business_name"
               value={form.business_name}
@@ -125,11 +136,33 @@ export default function ProviderSignup() {
           </div>
 
           <div>
-            <label className="block font-medium mb-1">Provider type</label>
+            <label className="block font-medium mb-1">
+              Country
+            </label>
+            <select
+              name="country"
+              value={form.country}
+              onChange={updateField}
+              required
+              className="w-full border rounded-lg p-3"
+            >
+              <option value="Ethiopia">Ethiopia</option>
+              <option value="Uganda">Uganda</option>
+              <option value="Kenya">Kenya</option>
+              <option value="Tanzania">Tanzania</option>
+              <option value="Rwanda">Rwanda</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-medium mb-1">
+              Provider type
+            </label>
             <select
               name="provider_type"
               value={form.provider_type}
               onChange={updateField}
+              required
               className="w-full border rounded-lg p-3"
             >
               <option value="hotel">Hotel</option>
@@ -140,7 +173,9 @@ export default function ProviderSignup() {
           </div>
 
           <div>
-            <label className="block font-medium mb-1">Contact person</label>
+            <label className="block font-medium mb-1">
+              Contact person
+            </label>
             <input
               name="contact_name"
               value={form.contact_name}
@@ -152,19 +187,23 @@ export default function ProviderSignup() {
           </div>
 
           <div>
-            <label className="block font-medium mb-1">Phone number</label>
+            <label className="block font-medium mb-1">
+              Phone number
+            </label>
             <input
               name="phone"
               value={form.phone}
               onChange={updateField}
               required
               className="w-full border rounded-lg p-3"
-              placeholder="+256..."
+              placeholder="+251..."
             />
           </div>
 
           <div>
-            <label className="block font-medium mb-1">Business email</label>
+            <label className="block font-medium mb-1">
+              Business email
+            </label>
             <input
               type="email"
               name="email"
@@ -177,7 +216,9 @@ export default function ProviderSignup() {
           </div>
 
           <div>
-            <label className="block font-medium mb-1">Business address</label>
+            <label className="block font-medium mb-1">
+              Business address
+            </label>
             <input
               name="business_address"
               value={form.business_address}
@@ -189,7 +230,9 @@ export default function ProviderSignup() {
           </div>
 
           <div>
-            <label className="block font-medium mb-1">Password</label>
+            <label className="block font-medium mb-1">
+              Password
+            </label>
             <input
               type="password"
               name="password"
