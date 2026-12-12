@@ -374,6 +374,13 @@ export default function CustomerDashboardPage() {
     router.replace("/");
   }
 
+  function scrollToBookings() {
+    document.getElementById("my-bookings")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+
   if (loading) {
     return (
       <main style={styles.center}>
@@ -511,7 +518,7 @@ export default function CustomerDashboardPage() {
             <p>Discover and compare hotels on Rate-It.</p>
           </button>
 
-          <button onClick={() => router.push("/bookings")} style={styles.card}>
+          <button onClick={scrollToBookings} style={styles.card}>
             <h3>My Bookings</h3>
             <p>View your reservations and bookings.</p>
           </button>
@@ -660,7 +667,7 @@ export default function CustomerDashboardPage() {
 
         {/* EXISTING BOOKINGS */}
 
-        <section style={styles.section}>
+        <section id="my-bookings" style={styles.section}>
           <h2>My Bookings</h2>
 
           {error && <p style={styles.error}>{error}</p>}
