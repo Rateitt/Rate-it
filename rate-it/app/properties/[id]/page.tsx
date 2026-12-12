@@ -80,6 +80,70 @@ function isPremiumActive(property: Property): boolean {
   return true;
 }
 
+function getPropertyCountry(property: Property): string {
+  const country = (property.country || "").trim();
+
+  if (country) return country;
+
+  const location = [
+    property.location,
+    property.city,
+    property.address,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const countries = [
+    "Ethiopia",
+    "Uganda",
+    "Kenya",
+    "Tanzania",
+    "Rwanda",
+  ];
+
+  return (
+    countries.find((item) =>
+      location.toLowerCase().includes(item.toLowerCase())
+    ) || ""
+  );
+}
+
+function getPropertyCurrency(property: Property): string {
+  if (property.currency?.trim()) {
+    return property.currency.trim().toUpperCase();
+  }
+
+  const country = getPropertyCountry(property).toLowerCase();
+
+  if (country.includes("ethiopia")) return "ETB";
+  if (country.includes("kenya")) return "KES";
+  if (country.includes("tanzania")) return "TZS";
+  if (country.includes("rwanda")) return "RWF";
+
+  return "UGX";
+}
+
+function getPropertyLocation(property: Property): string {
+  const baseLocation =
+    property.location ||
+    property.city ||
+    property.address ||
+    "";
+
+  const country = getPropertyCountry(property);
+
+  if (
+    country &&
+    !baseLocation.toLowerCase().includes(country.toLowerCase())
+  ) {
+    return baseLocation
+      ? `${baseLocation}, ${country}`
+      : country;
+  }
+
+  return baseLocation || country || "Location available on request";
+}
+
 export default function PropertyDetailsPage() {
   const params = useParams();
   const router = useRouter();
@@ -147,12 +211,7 @@ export default function PropertyDetailsPage() {
     property?.property_name ||
     "Property";
 
-  const location =
-    property?.location ||
-    property?.city ||
-    property?.address ||
-    property?.country ||
-    "Location available on request";
+  const location = property ? getPropertyLocation(property) : "";
 
   const price = Number(
     property?.price_per_night ??
@@ -161,7 +220,7 @@ export default function PropertyDetailsPage() {
     0
   );
 
-  const currency = property?.currency || "UGX";
+  const currency = property ? getPropertyCurrency(property) : "UGX";
   const premiumActive = property ? isPremiumActive(property) : false;
   const verified = property ? isVerified(property) : false;
 
