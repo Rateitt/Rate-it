@@ -9,6 +9,7 @@ type Hotel = {
   hotel_name: string;
   location: string | null;
   description: string | null;
+  country: string | null;
   verification_status?: string | null;
 };
 
@@ -44,8 +45,12 @@ export default function HotelDetailsPage() {
   const [reviewsLoading, setReviewsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [roomErrorMessage, setRoomErrorMessage] = useState("");
+  const [previousCountry, setPreviousCountry] = useState("");
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setPreviousCountry(params.get("country") || "");
+
     async function loadHotel() {
       try {
         const parts = window.location.pathname.split("/").filter(Boolean);
@@ -72,7 +77,7 @@ export default function HotelDetailsPage() {
         const { data: hotelData, error: hotelError } = await supabase
           .from("hotels")
           .select(
-            "id, hotel_name, location, description, verification_status"
+            "id, hotel_name, location, description, country, verification_status"
           )
           .eq("id", numericHotelId)
           .maybeSingle();
@@ -162,6 +167,10 @@ export default function HotelDetailsPage() {
   const isVerified =
     hotel?.verification_status?.toLowerCase() === "approved";
 
+  const backToHotelsUrl = previousCountry
+    ? `/hotels?country=${encodeURIComponent(previousCountry)}`
+    : "/hotels";
+
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-gray-50 p-5">
@@ -182,7 +191,7 @@ export default function HotelDetailsPage() {
           <h1 className="text-2xl font-bold">Hotel could not be loaded</h1>
           <p className="mt-4 text-red-700">{errorMessage}</p>
           <Link
-            href="/hotels"
+            href={backToHotelsUrl}
             className="mt-6 inline-block rounded-lg bg-black px-5 py-3 text-white"
           >
             Back to Hotels
@@ -196,11 +205,11 @@ export default function HotelDetailsPage() {
     <main className="min-h-screen bg-gray-50 font-sans">
       <header className="border-b bg-white px-5 py-5">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
-          <Link href="/hotels" className="text-2xl font-bold text-black">
+          <Link href="/" className="text-2xl font-bold text-black">
             Rate-It
           </Link>
 
-          <Link href="/hotels" className="text-gray-700 hover:underline">
+          <Link href={backToHotelsUrl} className="text-gray-700 hover:underline">
             ← Back to Hotels
           </Link>
         </div>
@@ -263,6 +272,7 @@ export default function HotelDetailsPage() {
 
             <p className="mt-3 text-gray-600">
               📍 {hotel.location || "Location not provided"}
+              {hotel.country ? `, ${hotel.country}` : ""}
             </p>
 
             <hr className="my-7 border-gray-200" />
