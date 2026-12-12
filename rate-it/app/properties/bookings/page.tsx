@@ -6,12 +6,15 @@ import { supabase } from "../../../lib/supabase";
 type Property = {
   id: string | number;
   title?: string | null;
+  name?: string | null;
+  country?: string | null;
 };
 
 type PropertyBooking = {
   id: string | number;
   property_id: string | number;
   customer_user_id?: string | null;
+  check_in?: string | null;
   "check-in"?: string | null;
   check_out?: string | null;
   guests?: number | null;
@@ -20,6 +23,7 @@ type PropertyBooking = {
   currency?: string | null;
   status?: string | null;
   payment_status?: string | null;
+  special_request?: string | null;
   special_requests?: string | null;
   created_at?: string | null;
 };
@@ -69,7 +73,7 @@ export default function PropertyBookingsPage() {
 
       const { data: propertyRows, error: propertyError } = await supabase
         .from("property")
-        .select("id, title")
+        .select("id, title, name, country")
         .eq("provider_id", provider.id);
 
       if (propertyError) throw propertyError;
@@ -149,10 +153,18 @@ export default function PropertyBookingsPage() {
   }
 
   function propertyName(propertyId: string | number) {
+    const property = properties.find(
+      (item) => String(item.id) === String(propertyId)
+    );
+
+    return property?.title || property?.name || "Property";
+  }
+
+  function propertyCountry(propertyId: string | number) {
     return (
       properties.find(
-        (property) => String(property.id) === String(propertyId)
-      )?.title || "Property"
+        (item) => String(item.id) === String(propertyId)
+      )?.country || ""
     );
   }
 
@@ -167,7 +179,17 @@ export default function PropertyBookingsPage() {
 
   function formatAmount(booking: PropertyBooking) {
     const amount = Number(booking.total_price || 0);
-    const currency = booking.currency || "UGX";
+    const country = propertyCountry(booking.property_id).toLowerCase();
+
+    let currency = booking.currency || "";
+
+    if (!currency) {
+      if (country.includes("ethiopia")) currency = "ETB";
+      else if (country.includes("kenya")) currency = "KES";
+      else if (country.includes("tanzania")) currency = "TZS";
+      else if (country.includes("rwanda")) currency = "RWF";
+      else currency = "UGX";
+    }
 
     return `${currency} ${amount.toLocaleString()}`;
   }
@@ -271,6 +293,10 @@ export default function PropertyBookingsPage() {
               const status = (booking.status || "pending").toLowerCase();
               const isUpdating = updatingId === booking.id;
 
+              const checkIn = booking.check_in || booking["check-in"];
+              const specialRequests =
+                booking.special_request || booking.special_requests;
+
               return (
                 <section
                   key={booking.id}
@@ -281,6 +307,9 @@ export default function PropertyBookingsPage() {
                       <h2 className="text-lg font-bold text-gray-900">
                         {propertyName(booking.property_id)}
                       </h2>
+                      <p className="mt-1 text-xs text-gray-500">
+                        {propertyCountry(booking.property_id)}
+                      </p>
                       <p className="mt-1 text-xs text-gray-500">
                         Booking reference: {booking.id}
                       </p>
@@ -299,7 +328,7 @@ export default function PropertyBookingsPage() {
                     <div>
                       <p className="text-gray-500">Check-in</p>
                       <p className="mt-1 font-semibold text-gray-900">
-                        {formatDate(booking["check-in"])}
+                        {formatDate(checkIn)}
                       </p>
                     </div>
 
@@ -339,13 +368,13 @@ export default function PropertyBookingsPage() {
                     </div>
                   </div>
 
-                  {booking.special_requests && (
+                  {specialRequests && (
                     <div className="mt-4 rounded-lg bg-gray-50 p-3">
                       <p className="text-xs font-semibold text-gray-500">
                         Special requests
                       </p>
                       <p className="mt-1 text-sm text-gray-800">
-                        {booking.special_requests}
+                        {specialRequests}
                       </p>
                     </div>
                   )}
