@@ -9,6 +9,7 @@ type Hotel = {
   user_id: string;
   hotel_name: string | null;
   location: string | null;
+  country: string | null;
   description: string | null;
   verification_status: string | null;
   verification_notes: string | null;
@@ -33,12 +34,13 @@ export default function HotelDashboardPage() {
       const { data, error } = await supabase
         .from("hotels")
         .select(
-          "id, user_id, hotel_name, location, description, verification_status, verification_notes, verified_at"
+          "id, user_id, hotel_name, location, country, description, verification_status, verification_notes, verified_at"
         )
         .eq("user_id", userData.user.id)
         .maybeSingle();
 
       if (error || !data) {
+        console.error("HOTEL DASHBOARD ERROR:", error);
         await supabase.auth.signOut();
         router.replace("/hotel/login");
         return;
@@ -106,12 +108,7 @@ export default function HotelDashboardPage() {
         padding: "30px",
       }}
     >
-      <div
-        style={{
-          maxWidth: "1100px",
-          margin: "0 auto",
-        }}
-      >
+      <div style={{ maxWidth: "1100px", margin: "0 auto" }}>
         <header
           style={{
             display: "flex",
@@ -125,28 +122,23 @@ export default function HotelDashboardPage() {
             <p style={{ color: "#666" }}>Hotel Partner Dashboard</p>
           </div>
 
-          <button
-            onClick={handleLogout}
-            style={{
-              padding: "10px 18px",
-              border: "1px solid #ddd",
-              borderRadius: "8px",
-              background: "white",
-              cursor: "pointer",
-            }}
-          >
+          <button onClick={handleLogout} style={{
+            padding: "10px 18px",
+            border: "1px solid #ddd",
+            borderRadius: "8px",
+            background: "white",
+            cursor: "pointer",
+          }}>
             Log out
           </button>
         </header>
 
-        <section
-          style={{
-            background: "white",
-            padding: "25px",
-            borderRadius: "14px",
-            marginBottom: "25px",
-          }}
-        >
+        <section style={{
+          background: "white",
+          padding: "25px",
+          borderRadius: "14px",
+          marginBottom: "25px",
+        }}>
           <h2 style={{ marginTop: 0 }}>
             {hotel.hotel_name || "Your Hotel"}
           </h2>
@@ -157,81 +149,63 @@ export default function HotelDashboardPage() {
           </p>
 
           <p>
+            <strong>Country:</strong>{" "}
+            {hotel.country || "No country selected"}
+          </p>
+
+          <p>
             {hotel.description || "No hotel description added yet."}
           </p>
         </section>
 
-        {/* Verification Section */}
-        <section
-          style={{
-            background: "white",
-            padding: "25px",
-            borderRadius: "14px",
-            marginBottom: "25px",
-            border: "1px solid #e5e7eb",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "20px",
-              flexWrap: "wrap",
-            }}
-          >
+        <section style={{
+          background: "white",
+          padding: "25px",
+          borderRadius: "14px",
+          marginBottom: "25px",
+          border: "1px solid #e5e7eb",
+        }}>
+          <div style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "20px",
+            flexWrap: "wrap",
+          }}>
             <div>
               <h2 style={{ margin: "0 0 8px 0" }}>
                 Hotel Verification
               </h2>
-
-              <p
-                style={{
-                  margin: 0,
-                  color: "#666",
-                  lineHeight: 1.5,
-                }}
-              >
+              <p style={{ margin: 0, color: "#666", lineHeight: 1.5 }}>
                 Verification helps customers know that your hotel is a
                 genuine Rate-It partner.
               </p>
             </div>
 
-            <div
-              style={{
-                background: statusBackground,
-                color: statusText,
-                padding: "10px 16px",
-                borderRadius: "999px",
-                fontWeight: 700,
-                whiteSpace: "nowrap",
-              }}
-            >
+            <div style={{
+              background: statusBackground,
+              color: statusText,
+              padding: "10px 16px",
+              borderRadius: "999px",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+            }}>
               {statusLabel}
             </div>
           </div>
 
-          <div
-            style={{
-              marginTop: "20px",
-              padding: "18px",
-              background: "#f8fafc",
-              borderRadius: "10px",
-            }}
-          >
+          <div style={{
+            marginTop: "20px",
+            padding: "18px",
+            background: "#f8fafc",
+            borderRadius: "10px",
+          }}>
             {verificationStatus === "pending" && (
               <>
                 <h3 style={{ marginTop: 0 }}>
                   Your verification is pending
                 </h3>
-
-                <p
-                  style={{
-                    color: "#555",
-                    lineHeight: 1.6,
-                    marginBottom: 0,
-                  }}
-                >
+                <p style={{ color: "#555", lineHeight: 1.6, marginBottom: 0 }}>
                   Rate-It will review your hotel information and
                   verification details. Once your hotel has been approved,
                   it can receive the Rate-It Verified status.
@@ -244,23 +218,11 @@ export default function HotelDashboardPage() {
                 <h3 style={{ marginTop: 0 }}>
                   Your hotel is verified ✓
                 </h3>
-
-                <p
-                  style={{
-                    color: "#555",
-                    lineHeight: 1.6,
-                  }}
-                >
+                <p style={{ color: "#555", lineHeight: 1.6 }}>
                   Your hotel has been verified by Rate-It.
                 </p>
-
                 {hotel.verified_at && (
-                  <p
-                    style={{
-                      color: "#666",
-                      marginBottom: 0,
-                    }}
-                  >
+                  <p style={{ color: "#666", marginBottom: 0 }}>
                     Verified on{" "}
                     {new Date(hotel.verified_at).toLocaleDateString()}
                   </p>
@@ -273,36 +235,20 @@ export default function HotelDashboardPage() {
                 <h3 style={{ marginTop: 0 }}>
                   Verification needs attention
                 </h3>
-
-                <p
-                  style={{
-                    color: "#555",
-                    lineHeight: 1.6,
-                  }}
-                >
+                <p style={{ color: "#555", lineHeight: 1.6 }}>
                   Your verification was not approved. Please review the
                   information below and contact Rate-It if you need help.
                 </p>
-
                 {hotel.verification_notes && (
-                  <div
-                    style={{
-                      marginTop: "15px",
-                      padding: "15px",
-                      background: "white",
-                      borderRadius: "8px",
-                      border: "1px solid #eee",
-                    }}
-                  >
+                  <div style={{
+                    marginTop: "15px",
+                    padding: "15px",
+                    background: "white",
+                    borderRadius: "8px",
+                    border: "1px solid #eee",
+                  }}>
                     <strong>Rate-It notes:</strong>
-
-                    <p
-                      style={{
-                        marginBottom: 0,
-                        color: "#555",
-                        lineHeight: 1.5,
-                      }}
-                    >
+                    <p style={{ marginBottom: 0, color: "#555", lineHeight: 1.5 }}>
                       {hotel.verification_notes}
                     </p>
                   </div>
@@ -312,41 +258,27 @@ export default function HotelDashboardPage() {
           </div>
         </section>
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-            gap: "20px",
-          }}
-        >
-          <button
-            onClick={() => router.push("/hotel/information")}
-            style={cardStyle}
-          >
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gap: "20px",
+        }}>
+          <button onClick={() => router.push("/hotel/information")} style={cardStyle}>
             <h3>Hotel Information</h3>
             <p>Edit your hotel details.</p>
           </button>
 
-          <button
-            onClick={() => router.push("/hotel/rooms")}
-            style={cardStyle}
-          >
+          <button onClick={() => router.push("/hotel/rooms")} style={cardStyle}>
             <h3>Rooms</h3>
             <p>Manage rooms and prices.</p>
           </button>
 
-          <button
-            onClick={() => router.push("/hotel/bookings")}
-            style={cardStyle}
-          >
+          <button onClick={() => router.push("/hotel/bookings")} style={cardStyle}>
             <h3>Bookings</h3>
             <p>View customer bookings.</p>
           </button>
 
-          <button
-            onClick={() => router.push("/hotel/ratings")}
-            style={cardStyle}
-          >
+          <button onClick={() => router.push("/hotel/ratings")} style={cardStyle}>
             <h3>Ratings</h3>
             <p>View your hotel ratings.</p>
           </button>
