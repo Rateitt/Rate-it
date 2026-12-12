@@ -10,6 +10,7 @@ type Hotel = {
   location: string | null;
   description: string | null;
   verification_status: string | null;
+  country: string | null;
 };
 
 type HotelPhoto = {
@@ -24,6 +25,14 @@ type HotelReview = {
   rating: number;
 };
 
+const countries = [
+  "Uganda",
+  "Kenya",
+  "Tanzania",
+  "Rwanda",
+  "Ethiopia",
+];
+
 export default function HotelsPage() {
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [photos, setPhotos] = useState<HotelPhoto[]>([]);
@@ -31,11 +40,13 @@ export default function HotelsPage() {
   const [featuredHotelIds, setFeaturedHotelIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [country, setCountry] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const destination = params.get("destination") || "";
-    setSearch(destination);
+
+    setSearch(params.get("destination") || "");
+    setCountry(params.get("country") || "");
   }, []);
 
   useEffect(() => {
@@ -52,7 +63,7 @@ export default function HotelsPage() {
           supabase
             .from("hotels")
             .select(
-              "id, hotel_name, location, description, verification_status"
+              "id, hotel_name, location, description, verification_status, country"
             )
             .order("created_at", { ascending: false }),
 
@@ -87,6 +98,7 @@ export default function HotelsPage() {
           const hotelKey = [
             hotel.hotel_name?.trim().toLowerCase() || "",
             hotel.location?.trim().toLowerCase() || "",
+            hotel.country?.trim().toLowerCase() || "",
           ].join("|");
 
           if (!seenHotels.has(hotelKey)) {
@@ -96,7 +108,7 @@ export default function HotelsPage() {
         }
 
         setHotels(uniqueHotels);
-        setPhotos(photosData || []);
+        setPhotos((photosData || []) as HotelPhoto[]);
 
         if (premiumResponse.ok) {
           const premiumData = await premiumResponse.json();
@@ -121,9 +133,17 @@ export default function HotelsPage() {
   }, []);
 
   const searchText = search.trim().toLowerCase();
+  const selectedCountry = country.trim().toLowerCase();
 
   const filteredHotels = hotels
     .filter((hotel) => {
+      if (
+        selectedCountry &&
+        hotel.country?.trim().toLowerCase() !== selectedCountry
+      ) {
+        return false;
+      }
+
       if (!searchText) return true;
 
       return (
@@ -166,6 +186,26 @@ export default function HotelsPage() {
     );
 
     return total / hotelReviews.length;
+  }
+
+  function updateCountry(value: string) {
+    setCountry(value);
+
+    const params = new URLSearchParams(window.location.search);
+
+    if (value) {
+      params.set("country", value);
+    } else {
+      params.delete("country");
+    }
+
+    const query = params.toString();
+
+    window.history.replaceState(
+      {},
+      "",
+      query ? `/hotels?${query}` : "/hotels"
+    );
   }
 
   return (
@@ -221,29 +261,67 @@ export default function HotelsPage() {
         }}
       >
         <h1 style={{ fontSize: "34px", margin: "0 0 10px" }}>
-          {search ? `Hotels in ${search}` : "Find your stay"}
+          {country
+            ? `Hotels in ${country}`
+            : search
+              ? `Hotels in ${search}`
+              : "Find your stay"}
         </h1>
 
         <p style={{ margin: "0 0 25px", color: "#ccc" }}>
           Discover and compare hotels on Rate-It
         </p>
 
-        <input
-          type="text"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search by hotel or destination"
+        <div
           style={{
             width: "100%",
             maxWidth: "600px",
-            padding: "16px",
-            borderRadius: "8px",
-            border: "none",
-            fontSize: "16px",
-            outline: "none",
-            boxSizing: "border-box",
+            margin: "0 auto",
+            display: "flex",
+            flexDirection: "column",
+            gap: "12px",
           }}
-        />
+        >
+          <select
+            value={country}
+            onChange={(event) => updateCountry(event.target.value)}
+            style={{
+              width: "100%",
+              padding: "16px",
+              borderRadius: "8px",
+              border: "none",
+              fontSize: "16px",
+              boxSizing: "border-box",
+              background: "#fff",
+            }}
+          >
+            <option value="">All countries</option>
+
+            {countries.map((item) => (
+              <option key={item} value={item}>
+                {item === "Tanzania"
+                  ? "Tanzania (including Zanzibar)"
+                  : item}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="text"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search by hotel or destination"
+            style={{
+              width: "100%",
+              padding: "16px",
+              borderRadius: "8px",
+              border: "none",
+              fontSize: "16px",
+              outline: "none",
+              boxSizing: "border-box",
+            }}
+          />
+        </div>
       </section>
 
       <section
@@ -265,7 +343,11 @@ export default function HotelsPage() {
           }}
         >
           <h2 style={{ margin: 0, fontSize: "24px" }}>
-            {search ? `Available hotels for ${search}` : "Hotels"}
+            {country
+              ? `Hotels in ${country}`
+              : search
+                ? `Available hotels for ${search}`
+                : "Hotels"}
           </h2>
 
           <span style={{ color: "#666", fontSize: "14px" }}>
@@ -296,13 +378,20 @@ export default function HotelsPage() {
             }}
           >
             <h3 style={{ marginBottom: "10px" }}>
-              No hotels found {search ? `in ${search}` : ""}
+              No hotels found{" "}
+              {country
+                ? `in ${country}`
+                : search
+                  ? `matching ${search}`
+                  : ""}
             </h3>
 
             <p style={{ color: "#666", margin: 0 }}>
-              {search
-                ? `There are currently no hotel listings matching ${search}. Try another destination or check back later.`
-                : "Hotels will appear here when they are available."}
+              {country
+                ? `There are currently no hotel listings for ${country}. Please check back later.`
+                : search
+                  ? `There are currently no hotel listings matching ${search}. Try another destination or check back later.`
+                  : "Hotels will appear here when they are available."}
             </p>
           </div>
         ) : (
@@ -316,6 +405,7 @@ export default function HotelsPage() {
           >
             {filteredHotels.map((hotel) => {
               const isPremium = featuredHotelIds.includes(hotel.id);
+
               const isVerified =
                 hotel.verification_status?.toLowerCase() === "approved";
 
@@ -443,7 +533,6 @@ export default function HotelsPage() {
                       )}
                     </div>
 
-                    {/* Average customer rating */}
                     <div
                       style={{
                         display: "flex",
@@ -502,6 +591,7 @@ export default function HotelsPage() {
                       }}
                     >
                       📍 {hotel.location || "Location not provided"}
+                      {hotel.country ? `, ${hotel.country}` : ""}
                     </p>
 
                     <p
