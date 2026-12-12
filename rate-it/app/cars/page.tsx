@@ -8,6 +8,14 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 );
 
+const COUNTRIES = [
+  "Uganda",
+  "Kenya",
+  "Tanzania",
+  "Rwanda",
+  "Ethiopia",
+];
+
 type Vehicle = {
   id: string | number;
   make?: string;
@@ -36,6 +44,46 @@ type CarReview = {
 
 function getText(value: unknown): string {
   return typeof value === "string" ? value.toLowerCase() : "";
+}
+
+function getCarCountry(car: Vehicle): string {
+  if (car.country?.trim()) {
+    return car.country.trim();
+  }
+
+  const location = [
+    car.city,
+    car.pickup_location,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  return COUNTRIES.find((country) =>
+    location.includes(country.toLowerCase())
+  ) || "";
+}
+
+function getCarCurrency(car: Vehicle): string {
+  if (car.currency?.trim()) {
+    return car.currency.trim();
+  }
+
+  const country = getCarCountry(car).toLowerCase();
+
+  switch (country) {
+    case "ethiopia":
+      return "ETB";
+    case "kenya":
+      return "KES";
+    case "tanzania":
+      return "TZS";
+    case "rwanda":
+      return "RWF";
+    case "uganda":
+    default:
+      return "UGX";
+  }
 }
 
 function isVerified(car: Vehicle): boolean {
@@ -77,9 +125,33 @@ export default function CarsPage() {
   const [reviews, setReviews] = useState<CarReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [selectedCountry, setSelectedCountry] = useState("All countries");
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const countryParam = params.get("country");
+    const destinationParam = params.get("destination");
+
+    if (
+      countryParam &&
+      (COUNTRIES.some(
+        (country) =>
+          country.toLowerCase() === countryParam.toLowerCase()
+      ))
+    ) {
+      setSelectedCountry(
+        COUNTRIES.find(
+          (country) =>
+            country.toLowerCase() === countryParam.toLowerCase()
+        )!
+      );
+    }
+
+    if (destinationParam) {
+      setSearch(destinationParam);
+    }
+
     async function loadCars() {
       try {
         const [vehicleResult, reviewResult] = await Promise.all([
@@ -87,6 +159,7 @@ export default function CarsPage() {
             .from("vehicles")
             .select("*")
             .limit(100),
+
           supabase
             .from("reviews")
             .select("id, service_id, rating")
@@ -97,7 +170,10 @@ export default function CarsPage() {
         if (vehicleResult.error) throw vehicleResult.error;
 
         if (reviewResult.error) {
-          console.error("Car reviews loading error:", reviewResult.error);
+          console.error(
+            "Car reviews loading error:",
+            reviewResult.error
+          );
         }
 
         setCars((vehicleResult.data || []) as Vehicle[]);
@@ -126,15 +202,26 @@ export default function CarsPage() {
         .join(" ")
         .toLowerCase();
 
-      return text.includes(search.toLowerCase());
+      const matchesSearch = text.includes(search.toLowerCase());
+
+      const matchesCountry =
+        selectedCountry === "All countries" ||
+        getCarCountry(car).toLowerCase() ===
+          selectedCountry.toLowerCase();
+
+      return matchesSearch && matchesCountry;
     })
     .sort((a, b) => {
-      return Number(isPremiumActive(b)) - Number(isPremiumActive(a));
+      return (
+        Number(isPremiumActive(b)) -
+        Number(isPremiumActive(a))
+      );
     });
 
   function getCarReviews(carId: string | number) {
     return reviews.filter(
-      (review) => String(review.service_id) === String(carId)
+      (review) =>
+        String(review.service_id) === String(carId)
     );
   }
 
@@ -145,7 +232,8 @@ export default function CarsPage() {
 
     const average =
       carReviews.reduce(
-        (total, review) => total + Number(review.rating || 0),
+        (total, review) =>
+          total + Number(review.rating || 0),
         0
       ) / carReviews.length;
 
@@ -179,21 +267,42 @@ export default function CarsPage() {
         </h1>
 
         <p className="text-blue-100 mb-8">
-          Compare vehicles, prices and rental options.
+          Compare vehicles, prices and rental options across East Africa.
         </p>
 
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search city, car model or vehicle type"
-          className="w-full max-w-2xl p-4 rounded-xl text-gray-900"
-        />
+        <div className="max-w-2xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3">
+          <select
+            value={selectedCountry}
+            onChange={(e) => setSelectedCountry(e.target.value)}
+            className="w-full p-4 rounded-xl text-gray-900"
+          >
+            <option value="All countries">All countries</option>
+            {COUNTRIES.map((country) => (
+              <option key={country} value={country}>
+                {country}
+              </option>
+            ))}
+          </select>
+
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search city, car model or vehicle type"
+            className="w-full p-4 rounded-xl text-gray-900"
+          />
+        </div>
       </section>
 
       <section className="max-w-7xl mx-auto px-5 py-10">
-        <h2 className="text-2xl font-bold mb-7">
+        <h2 className="text-2xl font-bold mb-2">
           Available rental vehicles
         </h2>
+
+        <p className="text-gray-500 mb-7">
+          {selectedCountry === "All countries"
+            ? "Browse rental vehicles across all available countries."
+            : `Showing rental vehicles in ${selectedCountry}.`}
+        </p>
 
         {loading && <p>Loading vehicles...</p>}
 
@@ -218,6 +327,7 @@ export default function CarsPage() {
               const verified = isVerified(car);
               const carReviews = getCarReviews(car.id);
               const averageRating = getAverageRating(car.id);
+              const country = getCarCountry(car);
 
               return (
                 <article
@@ -266,15 +376,19 @@ export default function CarsPage() {
                     </p>
 
                     <p className="text-gray-500 text-sm mt-2">
-                      {car.city}, {car.country}
+                      {[car.city, country].filter(Boolean).join(", ")}
                     </p>
 
                     <div className="mt-3 mb-4">
                       {carReviews.length > 0 ? (
                         <div className="flex items-center gap-2 text-sm">
                           <span className="text-yellow-500 tracking-wide">
-                            {"★".repeat(Math.round(Number(averageRating)))}
-                            {"☆".repeat(5 - Math.round(Number(averageRating)))}
+                            {"★".repeat(
+                              Math.round(Number(averageRating))
+                            )}
+                            {"☆".repeat(
+                              5 - Math.round(Number(averageRating))
+                            )}
                           </span>
 
                           <span className="font-semibold text-gray-800">
@@ -283,7 +397,9 @@ export default function CarsPage() {
 
                           <span className="text-gray-500">
                             ({carReviews.length}{" "}
-                            {carReviews.length === 1 ? "review" : "reviews"})
+                            {carReviews.length === 1
+                              ? "review"
+                              : "reviews"})
                           </span>
                         </div>
                       ) : (
@@ -309,7 +425,7 @@ export default function CarsPage() {
                     <div className="mt-5 flex justify-between items-center gap-3">
                       <div>
                         <p className="text-blue-800 font-bold">
-                          {car.currency || "UGX"}{" "}
+                          {getCarCurrency(car)}{" "}
                           {typeof car.price_per_day === "number"
                             ? car.price_per_day.toLocaleString()
                             : "Contact"}
