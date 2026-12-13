@@ -108,7 +108,7 @@ export default function PropertiesPage() {
 
       try {
         const [propertyResult, photoResult, reviewResult] = await Promise.all([
-          supabase.from("property").select("*").limit(100),
+          supabase.from("properties").select("*").limit(100),
           supabase.from("property_photos").select("*").limit(500),
           supabase
             .from("reviews")
