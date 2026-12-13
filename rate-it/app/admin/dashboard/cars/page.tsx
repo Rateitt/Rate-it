@@ -10,7 +10,7 @@ const supabase = createClient(
 
 type Vehicle = {
   id: string;
-  property_id: string | null;
+  provider_id: string | null;
   make: string;
   model: string;
   year: number | null;
@@ -21,11 +21,14 @@ type Vehicle = {
   fuel_type: string | null;
   country: string | null;
   city: string | null;
-  pick_up_location: string | null;
+  pickup_location: string | null;
   price_per_day: number | null;
   currency: string | null;
   features: unknown;
-  status: string | null;
+  vehicle_status: string | null;
+  verification_status: string | null;
+  verification_notes: string | null;
+  verified_at: string | null;
   created_at: string;
   updated_at: string | null;
 };
@@ -62,7 +65,7 @@ export default function CarRentalsManagementPage() {
       const { data, error: fetchError } = await supabase
         .from("vehicles")
         .select(
-          "id, property_id, make, model, year, vehicle_type, registration_number, seats, transmission, fuel_type, country, city, pick_up_location, price_per_day, currency, features, status, created_at, updated_at"
+          "id, provider_id, make, model, year, vehicle_type, registration_number, seats, transmission, fuel_type, country, city, pickup_location, price_per_day, currency, features, vehicle_status, verification_status, verification_notes, verified_at, created_at, updated_at"
         )
         .order("created_at", { ascending: false });
 
@@ -92,9 +95,11 @@ export default function CarRentalsManagementPage() {
         vehicle.registration_number,
         vehicle.country,
         vehicle.city,
-        vehicle.pick_up_location,
+        vehicle.pickup_location,
         vehicle.id,
-        vehicle.status,
+        vehicle.provider_id,
+        vehicle.vehicle_status,
+        vehicle.verification_status,
       ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(term))
@@ -110,6 +115,14 @@ export default function CarRentalsManagementPage() {
     if (vehicle.price_per_day === null) return "Price not provided";
 
     return `${vehicle.currency || ""} ${vehicle.price_per_day.toLocaleString()} per day`;
+  }
+
+  function isVerified(status: string | null) {
+    return status?.toLowerCase() === "approved";
+  }
+
+  function displayVerificationStatus(status: string | null) {
+    return status || "Pending";
   }
 
   return (
@@ -129,7 +142,7 @@ export default function CarRentalsManagementPage() {
 
           <p className="mt-2 text-slate-600">
             View registered rental vehicles, search listings, and inspect
-            vehicle and provider-related details.
+            vehicle, provider, and verification details.
           </p>
         </div>
 
@@ -191,6 +204,7 @@ export default function CarRentalsManagementPage() {
           <div className="space-y-4">
             {filteredVehicles.map((vehicle) => {
               const isOpen = selectedVehicle === vehicle.id;
+              const verified = isVerified(vehicle.verification_status);
 
               return (
                 <section
@@ -199,11 +213,22 @@ export default function CarRentalsManagementPage() {
                 >
                   <div className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
                     <div>
-                      <h2 className="text-lg font-bold">
-                        {[vehicle.make, vehicle.model, vehicle.year]
-                          .filter(Boolean)
-                          .join(" ") || "Unnamed Vehicle"}
-                      </h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-bold">
+                          {[vehicle.make, vehicle.model, vehicle.year]
+                            .filter(Boolean)
+                            .join(" ") || "Unnamed Vehicle"}
+                        </h2>
+
+                        {verified && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[10px] text-white">
+                              ✓
+                            </span>
+                            Verified
+                          </span>
+                        )}
+                      </div>
 
                       <p className="mt-1 text-sm text-slate-500">
                         {[vehicle.city, vehicle.country]
@@ -222,7 +247,17 @@ export default function CarRentalsManagementPage() {
 
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                        {vehicle.status || "Status not set"}
+                        {vehicle.vehicle_status || "Status not set"}
+                      </span>
+
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          verified
+                            ? "bg-blue-50 text-blue-700"
+                            : "bg-amber-50 text-amber-700"
+                        }`}
+                      >
+                        Verification: {displayVerificationStatus(vehicle.verification_status)}
                       </span>
 
                       <button
@@ -251,10 +286,10 @@ export default function CarRentalsManagementPage() {
 
                         <div>
                           <p className="text-xs font-semibold uppercase text-slate-500">
-                            Property ID
+                            Provider ID
                           </p>
                           <p className="mt-1 break-all text-sm">
-                            {vehicle.property_id || "Not provided"}
+                            {vehicle.provider_id || "Not provided"}
                           </p>
                         </div>
 
@@ -335,7 +370,7 @@ export default function CarRentalsManagementPage() {
                             Pick-up Location
                           </p>
                           <p className="mt-1 text-sm">
-                            {vehicle.pick_up_location || "Not provided"}
+                            {vehicle.pickup_location || "Not provided"}
                           </p>
                         </div>
 
@@ -356,6 +391,33 @@ export default function CarRentalsManagementPage() {
                             {formatDate(vehicle.updated_at)}
                           </p>
                         </div>
+
+                        <div>
+                          <p className="text-xs font-semibold uppercase text-slate-500">
+                            Verification Status
+                          </p>
+                          <p className="mt-1 text-sm font-semibold">
+                            {displayVerificationStatus(vehicle.verification_status)}
+                          </p>
+                        </div>
+
+                        <div>
+                          <p className="text-xs font-semibold uppercase text-slate-500">
+                            Verified At
+                          </p>
+                          <p className="mt-1 text-sm">
+                            {formatDate(vehicle.verified_at)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-4">
+                        <p className="text-xs font-semibold uppercase text-slate-500">
+                          Verification Notes
+                        </p>
+                        <p className="mt-1 rounded-lg bg-white p-3 text-sm">
+                          {vehicle.verification_notes || "No verification notes."}
+                        </p>
                       </div>
 
                       <div className="mt-4">
