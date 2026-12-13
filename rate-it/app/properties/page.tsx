@@ -1,6 +1,4 @@
-"use client";
-
-import { useEffect, useMemo, useState } from "react";
+import type { Metadata } from "next";
 import { createClient } from "@supabase/supabase-js";
 
 type RecordData = Record<string, unknown>;
@@ -9,6 +7,31 @@ type PropertyReview = {
   id: string;
   service_id: string;
   rating: number;
+};
+
+type PageProps = {
+  searchParams: Promise<{
+    country?: string;
+    destination?: string;
+    type?: string;
+  }>;
+};
+
+export const metadata: Metadata = {
+  title: "Properties and Holiday Homes | Rate-It East Africa",
+  description:
+    "Discover and compare apartments, houses, villas and holiday homes across Uganda, Kenya, Tanzania, Rwanda and Ethiopia. Find your ideal stay with Rate-It East Africa.",
+  alternates: {
+    canonical: "https://rate-it-three.vercel.app/properties",
+  },
+  openGraph: {
+    title: "Properties and Holiday Homes | Rate-It East Africa",
+    description:
+      "Explore apartments, houses, villas and holiday homes across East Africa with Rate-It.",
+    url: "https://rate-it-three.vercel.app/properties",
+    siteName: "Rate-It East Africa",
+    type: "website",
+  },
 };
 
 const supabase = createClient(
@@ -37,7 +60,10 @@ function getValue(item: RecordData, keys: string[]): string {
 }
 
 function isVerified(property: RecordData): boolean {
-  return getValue(property, ["verification_status"]).toLowerCase() === "approved";
+  return (
+    getValue(property, ["verification_status"]).toLowerCase() ===
+    "approved"
+  );
 }
 
 function getImage(item: RecordData): string {
@@ -58,14 +84,14 @@ function isPremiumActive(property: RecordData): boolean {
     "subscription_status",
   ]).toLowerCase();
 
-  const isPremium =
+  const premium =
     property.is_premium === true ||
     property.premium === true ||
     premiumStatus === "active" ||
     premiumStatus === "premium" ||
     premiumStatus === "approved";
 
-  if (!isPremium) return false;
+  if (!premium) return false;
 
   const expiry = getValue(property, [
     "premium_expires_at",
@@ -84,138 +110,104 @@ function isPremiumActive(property: RecordData): boolean {
   return true;
 }
 
-export default function PropertiesPage() {
-  const [properties, setProperties] = useState<RecordData[]>([]);
-  const [photos, setPhotos] = useState<RecordData[]>([]);
-  const [reviews, setReviews] = useState<PropertyReview[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [type, setType] = useState("All");
-  const [country, setCountry] = useState("");
+export default async function PropertiesPage({ searchParams }: PageProps) {
+  const params = await searchParams;
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+  const country = params.country || "";
+  const search = params.destination || "";
+  const type = params.type || "All";
 
-    setSearch(params.get("destination") || "");
-    setCountry(params.get("country") || "");
-  }, []);
+  const [propertyResult, photoResult, reviewResult] = await Promise.all([
+    supabase.from("properties").select("*").limit(100),
+    supabase.from("property_photos").select("*").limit(500),
+    supabase
+      .from("reviews")
+      .select("id, service_id, rating")
+      .eq("service_type", "property_rental")
+      .eq("status", "approved"),
+  ]);
 
-  useEffect(() => {
-    async function loadProperties() {
-      setLoading(true);
-      setError("");
+  const properties = propertyResult.data || [];
+  const photos = photoResult.data || [];
+  const reviews = (reviewResult.data || []) as PropertyReview[];
 
-      try {
-        const [propertyResult, photoResult, reviewResult] = await Promise.all([
-          supabase.from("properties").select("*").limit(100),
-          supabase.from("property_photos").select("*").limit(500),
-          supabase
-            .from("reviews")
-            .select("id, service_id, rating")
-            .eq("service_type", "property_rental")
-            .eq("status", "approved"),
-        ]);
+  const searchText = search.trim().toLowerCase();
+  const selectedCountry = country.trim().toLowerCase();
 
-        if (propertyResult.error) {
-          throw propertyResult.error;
-        }
+  const filteredProperties = properties
+    .filter((property) => {
+      const item = property as RecordData;
 
-        if (photoResult.error) {
-          console.error("Property photos loading error:", photoResult.error);
-        }
+      const name = getValue(item, [
+        "property_name",
+        "name",
+        "title",
+        "property_title",
+      ]);
 
-        if (reviewResult.error) {
-          console.error("Property reviews loading error:", reviewResult.error);
-        }
+      const location = getValue(item, [
+        "location",
+        "city",
+        "address",
+      ]);
 
-        setProperties(propertyResult.data || []);
-        setPhotos(photoResult.data || []);
-        setReviews((reviewResult.data || []) as PropertyReview[]);
-      } catch (err) {
-        console.error("Property loading error:", err);
-        setError("Unable to load properties. Please try again later.");
-      } finally {
-        setLoading(false);
+      const propertyCountry = getValue(item, [
+        "country",
+        "country_name",
+      ]);
+
+      const propertyType = getValue(item, [
+        "property_type",
+        "type",
+        "category",
+      ]);
+
+      if (selectedCountry) {
+        const normalizedCountry = propertyCountry.toLowerCase();
+        const normalizedLocation = location.toLowerCase();
+
+        const matchesCountry = normalizedCountry
+          ? normalizedCountry === selectedCountry
+          : normalizedLocation.includes(selectedCountry);
+
+        if (!matchesCountry) return false;
       }
-    }
 
-    loadProperties();
-  }, []);
+      const matchesSearch =
+        !searchText ||
+        `${name} ${location} ${propertyCountry} ${propertyType}`
+          .toLowerCase()
+          .includes(searchText);
 
-  const filteredProperties = useMemo(() => {
-    const searchText = search.trim().toLowerCase();
-    const selectedCountry = country.trim().toLowerCase();
+      const matchesType =
+        type === "All" ||
+        propertyType.toLowerCase().includes(type.toLowerCase());
 
-    return properties
-      .filter((property) => {
-        const name = getValue(property, [
-          "property_name",
-          "name",
-          "title",
-          "property_title",
-        ]);
-
-        const location = getValue(property, [
-          "location",
-          "city",
-          "address",
-        ]);
-
-        const propertyCountry = getValue(property, [
-          "country",
-          "country_name",
-        ]);
-
-        const propertyType = getValue(property, [
-          "property_type",
-          "type",
-          "category",
-        ]);
-
-        if (selectedCountry) {
-          const normalizedPropertyCountry = propertyCountry.trim().toLowerCase();
-          const normalizedLocation = location.trim().toLowerCase();
-
-          const countryMatches = normalizedPropertyCountry
-            ? normalizedPropertyCountry === selectedCountry
-            : normalizedLocation.includes(selectedCountry);
-
-          if (!countryMatches) return false;
-        }
-
-        const matchesSearch =
-          !searchText ||
-          `${name} ${location} ${propertyCountry} ${propertyType}`
-            .toLowerCase()
-            .includes(searchText);
-
-        const matchesType =
-          type === "All" ||
-          propertyType.toLowerCase().includes(type.toLowerCase());
-
-        return matchesSearch && matchesType;
-      })
-      .sort((a, b) => {
-        return Number(isPremiumActive(b)) - Number(isPremiumActive(a));
-      });
-  }, [properties, search, type, country]);
+      return matchesSearch && matchesType;
+    })
+    .sort(
+      (a, b) =>
+        Number(isPremiumActive(b as RecordData)) -
+        Number(isPremiumActive(a as RecordData))
+    );
 
   function propertyImage(property: RecordData): string {
     const propertyId = getValue(property, ["id"]);
 
     const relatedPhoto = photos.find((photo) => {
-      const photoPropertyId = getValue(photo, [
+      const photoItem = photo as RecordData;
+
+      const photoPropertyId = getValue(photoItem, [
         "property_id",
         "propertyId",
         "listing_id",
       ]);
 
-      return photoPropertyId === propertyId && getImage(photo);
+      return photoPropertyId === propertyId && getImage(photoItem);
     });
 
     return (
-      (relatedPhoto && getImage(relatedPhoto)) ||
+      (relatedPhoto && getImage(relatedPhoto as RecordData)) ||
       getImage(property)
     );
   }
@@ -229,7 +221,7 @@ export default function PropertiesPage() {
   function getAverageRating(propertyId: string): string {
     const propertyReviews = getPropertyReviews(propertyId);
 
-    if (propertyReviews.length === 0) return "0.0";
+    if (!propertyReviews.length) return "0.0";
 
     const average =
       propertyReviews.reduce(
@@ -238,36 +230,6 @@ export default function PropertiesPage() {
       ) / propertyReviews.length;
 
     return average.toFixed(1);
-  }
-
-  function updateFilters(
-    nextCountry: string,
-    nextSearch: string
-  ) {
-    setCountry(nextCountry);
-    setSearch(nextSearch);
-
-    const params = new URLSearchParams(window.location.search);
-
-    if (nextCountry) {
-      params.set("country", nextCountry);
-    } else {
-      params.delete("country");
-    }
-
-    if (nextSearch.trim()) {
-      params.set("destination", nextSearch.trim());
-    } else {
-      params.delete("destination");
-    }
-
-    const query = params.toString();
-
-    window.history.replaceState(
-      {},
-      "",
-      query ? `/properties?${query}` : "/properties"
-    );
   }
 
   return (
@@ -279,18 +241,10 @@ export default function PropertiesPage() {
           </a>
 
           <nav className="flex flex-wrap gap-5 text-sm font-medium">
-            <a href="/hotels" className="hover:text-blue-700">
-              Hotels
-            </a>
-            <a href="/properties" className="text-blue-700">
-              Properties
-            </a>
-            <a href="/cars" className="hover:text-blue-700">
-              Cars
-            </a>
-            <a href="/transfers" className="hover:text-blue-700">
-              Transfers
-            </a>
+            <a href="/hotels" className="hover:text-blue-700">Hotels</a>
+            <a href="/properties" className="text-blue-700">Properties</a>
+            <a href="/cars" className="hover:text-blue-700">Cars</a>
+            <a href="/transfers" className="hover:text-blue-700">Transfers</a>
           </nav>
         </div>
       </header>
@@ -306,19 +260,21 @@ export default function PropertiesPage() {
           </h1>
 
           <p className="text-blue-100 mb-9">
-            Discover apartments, houses, villas and holiday homes.
+            Discover apartments, houses, villas and holiday homes across
+            East Africa.
           </p>
 
-          <div className="bg-white rounded-xl p-3 flex flex-col md:flex-row gap-3 max-w-3xl mx-auto">
+          <form
+            action="/properties"
+            method="GET"
+            className="bg-white rounded-xl p-3 flex flex-col md:flex-row gap-3 max-w-3xl mx-auto"
+          >
             <select
-              value={country}
-              onChange={(e) =>
-                updateFilters(e.target.value, search)
-              }
+              name="country"
+              defaultValue={country}
               className="p-3 text-gray-900 border rounded-lg md:w-48"
             >
               <option value="">All countries</option>
-
               {countries.map((item) => (
                 <option key={item} value={item}>
                   {item === "Tanzania"
@@ -330,23 +286,19 @@ export default function PropertiesPage() {
 
             <input
               type="search"
+              name="destination"
               placeholder="Where do you want to stay?"
-              value={search}
-              onChange={(e) =>
-                updateFilters(country, e.target.value)
-              }
+              defaultValue={search}
               className="flex-1 p-3 text-gray-900 outline-none"
             />
 
             <button
-              onClick={() =>
-                updateFilters(country, search.trim())
-              }
+              type="submit"
               className="bg-blue-700 text-white px-8 py-3 rounded-lg font-semibold"
             >
               Search
             </button>
-          </div>
+          </form>
         </div>
       </section>
 
@@ -372,42 +324,31 @@ export default function PropertiesPage() {
               {filteredProperties.length === 1 ? "" : "s"}
             </span>
 
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value)}
-              className="border rounded-lg p-3 bg-white"
-            >
-              <option value="All">All properties</option>
-              <option value="Apartment">Apartments</option>
-              <option value="House">Houses</option>
-              <option value="Villa">Villas</option>
-              <option value="Holiday">Holiday homes</option>
-            </select>
+            <form action="/properties" method="GET">
+              <input type="hidden" name="country" value={country} />
+              <input type="hidden" name="destination" value={search} />
+
+              <select
+                name="type"
+                defaultValue={type}
+                onChange={(event) => event.currentTarget.form?.requestSubmit()}
+                className="border rounded-lg p-3 bg-white"
+              >
+                <option value="All">All properties</option>
+                <option value="Apartment">Apartments</option>
+                <option value="House">Houses</option>
+                <option value="Villa">Villas</option>
+                <option value="Holiday">Holiday homes</option>
+              </select>
+            </form>
           </div>
         </div>
 
-        {loading && (
-          <div className="text-center py-20">
-            <p className="text-lg text-gray-500">
-              Loading properties...
-            </p>
-          </div>
-        )}
-
-        {!loading && error && (
+        {propertyResult.error ? (
           <div className="bg-red-50 text-red-700 p-5 rounded-xl">
-            {error}
-
-            <button
-              onClick={() => window.location.reload()}
-              className="block mt-3 underline font-semibold"
-            >
-              Try again
-            </button>
+            Unable to load properties. Please try again later.
           </div>
-        )}
-
-        {!loading && !error && filteredProperties.length === 0 && (
+        ) : filteredProperties.length === 0 ? (
           <div className="bg-white border rounded-xl p-12 text-center">
             <h3 className="text-xl font-bold mb-3">
               No properties found
@@ -421,11 +362,10 @@ export default function PropertiesPage() {
                   : "Properties will appear here when they are available."}
             </p>
           </div>
-        )}
-
-        {!loading && !error && filteredProperties.length > 0 && (
+        ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
-            {filteredProperties.map((property, index) => {
+            {filteredProperties.map((rawProperty, index) => {
+              const property = rawProperty as RecordData;
               const id = getValue(property, ["id"]);
 
               const name =
@@ -468,9 +408,7 @@ export default function PropertiesPage() {
                 <article
                   key={id || index}
                   className={`bg-white rounded-xl overflow-hidden shadow-sm hover:shadow-lg transition border-2 ${
-                    premium
-                      ? "border-yellow-400"
-                      : "border-gray-200"
+                    premium ? "border-yellow-400" : "border-gray-200"
                   }`}
                 >
                   <div className="h-56 bg-gray-200 relative">
@@ -498,15 +436,12 @@ export default function PropertiesPage() {
                     )}
 
                     <div className="flex flex-wrap items-center gap-2 mb-2">
-                      <h3 className="text-xl font-bold">
-                        {name}
-                      </h3>
+                      <h3 className="text-xl font-bold">{name}</h3>
 
                       {verified && (
                         <span
                           className="inline-flex items-center gap-1 text-blue-600 text-xs font-semibold"
                           title="Verified property provider"
-                          aria-label="Verified property provider"
                         >
                           <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold">
                             ✓
@@ -524,8 +459,16 @@ export default function PropertiesPage() {
                       {propertyReviews.length > 0 ? (
                         <div className="flex items-center gap-2 text-sm">
                           <span className="text-yellow-500 tracking-wide">
-                            {"★".repeat(Math.round(Number(averageRating)))}
-                            {"☆".repeat(5 - Math.round(Number(averageRating)))}
+                            {"★".repeat(
+                              Math.min(5, Math.round(Number(averageRating)))
+                            )}
+                            {"☆".repeat(
+                              5 -
+                                Math.min(
+                                  5,
+                                  Math.round(Number(averageRating))
+                                )
+                            )}
                           </span>
 
                           <span className="font-semibold text-gray-800">
@@ -534,7 +477,9 @@ export default function PropertiesPage() {
 
                           <span className="text-gray-500">
                             ({propertyReviews.length}{" "}
-                            {propertyReviews.length === 1 ? "review" : "reviews"})
+                            {propertyReviews.length === 1
+                              ? "review"
+                              : "reviews"})
                           </span>
                         </div>
                       ) : (
@@ -545,7 +490,8 @@ export default function PropertiesPage() {
                     </div>
 
                     <p className="text-gray-600 text-sm line-clamp-2 mb-5">
-                      {description || "Discover this property on Rate-It."}
+                      {description ||
+                        "Discover this property on Rate-It."}
                     </p>
 
                     <div className="flex justify-between items-center gap-3">
@@ -553,9 +499,9 @@ export default function PropertiesPage() {
                         {price ? (
                           <>
                             <p className="font-bold text-blue-800">
-                              {currency} {Number(price).toLocaleString()}
+                              {currency}{" "}
+                              {Number(price).toLocaleString()}
                             </p>
-
                             <span className="text-xs text-gray-500">
                               Price listed
                             </span>
@@ -590,11 +536,9 @@ export default function PropertiesPage() {
 
       <footer className="bg-blue-950 text-white py-8 text-center mt-10">
         <p className="font-bold text-xl mb-2">RATE-IT</p>
-
         <p className="text-blue-200 text-sm">
           Discover. Compare. Stay.
         </p>
-
         <p className="text-blue-300 text-xs mt-4">
           © {new Date().getFullYear()} Rate-It. All rights reserved.
         </p>
