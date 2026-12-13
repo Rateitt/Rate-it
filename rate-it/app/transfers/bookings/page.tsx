@@ -20,10 +20,19 @@ type TransferBooking = {
   created_at?: string;
 };
 
+type TransferService = {
+  id: string | number;
+  service_name?: string;
+  airport_name?: string;
+  country?: string;
+  vehicle_type?: string;
+};
+
 export default function TransferBookingsPage() {
   const router = useRouter();
 
   const [bookings, setBookings] = useState<TransferBooking[]>([]);
+  const [services, setServices] = useState<TransferService[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -37,16 +46,45 @@ export default function TransferBookingsPage() {
         return;
       }
 
-      const { data, error } = await supabase
+      const { data, error: bookingError } = await supabase
         .from("transfer_bookings")
         .select("*")
         .eq("customer_user_id", authData.user.id)
         .order("created_at", { ascending: false });
 
-      if (error) {
+      if (bookingError) {
+        console.error("Unable to load transfer bookings:", bookingError);
         setError("Unable to load your transfer bookings. Please try again.");
-      } else {
-        setBookings((data || []) as TransferBooking[]);
+        setLoading(false);
+        return;
+      }
+
+      const customerBookings = (data || []) as TransferBooking[];
+      setBookings(customerBookings);
+
+      const serviceIds = [
+        ...new Set(
+          customerBookings
+            .map((booking) => booking.transfer_service_id)
+            .filter(
+              (id): id is string | number =>
+                id !== undefined && id !== null
+            )
+            .map(String)
+        ),
+      ];
+
+      if (serviceIds.length > 0) {
+        const { data: serviceData, error: serviceError } = await supabase
+          .from("transfer_services")
+          .select("id, service_name, airport_name, country, vehicle_type")
+          .in("id", serviceIds);
+
+        if (serviceError) {
+          console.error("Unable to load transfer service details:", serviceError);
+        } else {
+          setServices((serviceData || []) as TransferService[]);
+        }
       }
 
       setLoading(false);
@@ -55,6 +93,20 @@ export default function TransferBookingsPage() {
     loadBookings();
   }, [router]);
 
+  function getServiceDetails(serviceId?: string | number) {
+    return services.find(
+      (service) => String(service.id) === String(serviceId)
+    );
+  }
+
+  function formatStatus(value?: string) {
+    if (!value) return "Pending";
+
+    return value
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+
   return (
     <main className="min-h-screen bg-gray-50">
       <header className="bg-white border-b px-5 py-5">
@@ -62,6 +114,7 @@ export default function TransferBookingsPage() {
           <a href="/" className="text-2xl font-bold text-blue-700">
             Rate-It
           </a>
+
           <a href="/transfers" className="text-blue-700 font-semibold">
             Browse transfers
           </a>
@@ -107,86 +160,120 @@ export default function TransferBookingsPage() {
         )}
 
         <div className="space-y-5">
-          {bookings.map((booking) => (
-            <article
-              key={booking.id}
-              className="bg-white border rounded-xl p-5 shadow-sm"
-            >
-              <div className="flex flex-col md:flex-row md:justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-bold">
-                    Transfer Booking #{booking.id}
-                  </h2>
+          {bookings.map((booking) => {
+            const service = getServiceDetails(
+              booking.transfer_service_id
+            );
 
-                  <p className="text-gray-500 text-sm mt-1">
-                    Service ID: {booking.transfer_service_id || "Not specified"}
+            return (
+              <article
+                key={booking.id}
+                className="bg-white border rounded-xl p-5 shadow-sm"
+              >
+                <div className="flex flex-col md:flex-row md:justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg font-bold">
+                      {service?.service_name ||
+                        `Transfer Booking #${booking.id}`}
+                    </h2>
+
+                    {service?.airport_name && (
+                      <p className="text-gray-500 text-sm mt-1">
+                        Airport: {service.airport_name}
+                      </p>
+                    )}
+
+                    {service?.vehicle_type && (
+                      <p className="text-gray-500 text-sm mt-1">
+                        Vehicle: {service.vehicle_type}
+                      </p>
+                    )}
+
+                    {service?.country && (
+                      <p className="text-gray-500 text-sm mt-1">
+                        Country: {service.country}
+                      </p>
+                    )}
+
+                    {!service && (
+                      <p className="text-gray-500 text-sm mt-1">
+                        Service ID: {booking.transfer_service_id || "Not specified"}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2 flex-wrap">
+                    <span className="bg-blue-50 text-blue-800 px-3 py-1 rounded-full text-sm">
+                      {formatStatus(booking.status)}
+                    </span>
+
+                    <span className="bg-gray-100 text-gray-700 px-3 py-1 rounded-full text-sm">
+                      {formatStatus(booking.payment_status || "unpaid")}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5 mt-6 text-sm">
+                  <div>
+                    <p className="text-gray-500">Pickup date</p>
+                    <p className="font-semibold">
+                      {booking.pickup_date || "Not specified"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-gray-500">Pickup time</p>
+                    <p className="font-semibold">
+                      {booking.pickup_time || "Not specified"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-gray-500">Passengers</p>
+                    <p className="font-semibold">
+                      {booking.passengers ?? "Not specified"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-gray-500">Pickup location</p>
+                    <p className="font-semibold">
+                      {booking.pickup_location || "Not specified"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-gray-500">Drop-off location</p>
+                    <p className="font-semibold">
+                      {booking.dropoff_location || "Not specified"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-gray-500">Total price</p>
+                    <p className="font-bold text-blue-800">
+                      {booking.currency || "UGX"}{" "}
+                      {Number(booking.total_price || 0).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+
+                {booking.special_request && (
+                  <div className="mt-5 text-sm">
+                    <p className="text-gray-500">Special requests</p>
+                    <p>{booking.special_request}</p>
+                  </div>
+                )}
+
+                {booking.created_at && (
+                  <p className="text-xs text-gray-400 mt-5">
+                    Booking submitted:{" "}
+                    {new Date(booking.created_at).toLocaleString()}
                   </p>
-                </div>
-
-                <div className="flex gap-2 flex-wrap">
-                  <span className="bg-blue-50 text-blue-800 px-3 py-1 rounded-full text-sm">
-                    {booking.status || "Pending"}
-                  </span>
-
-                  <span className="bg-gray-100 text-gray-700 px-3 py-1 rounded-full text-sm">
-                    {booking.payment_status || "Unpaid"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5 mt-6 text-sm">
-                <div>
-                  <p className="text-gray-500">Pickup date</p>
-                  <p className="font-semibold">
-                    {booking.pickup_date || "Not specified"}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-gray-500">Pickup time</p>
-                  <p className="font-semibold">
-                    {booking.pickup_time || "Not specified"}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-gray-500">Passengers</p>
-                  <p className="font-semibold">
-                    {booking.passengers ?? "Not specified"}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-gray-500">Pickup location</p>
-                  <p className="font-semibold">
-                    {booking.pickup_location || "Not specified"}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-gray-500">Drop-off location</p>
-                  <p className="font-semibold">
-                    {booking.dropoff_location || "Not specified"}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-gray-500">Total price</p>
-                  <p className="font-bold text-blue-800">
-                    {booking.currency || "UGX"}{" "}
-                    {Number(booking.total_price || 0).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-
-              {booking.special_request && (
-                <div className="mt-5 text-sm">
-                  <p className="text-gray-500">Special requests</p>
-                  <p>{booking.special_request}</p>
-                </div>
-              )}
-            </article>
-          ))}
+                )}
+              </article>
+            );
+          })}
         </div>
       </section>
     </main>
