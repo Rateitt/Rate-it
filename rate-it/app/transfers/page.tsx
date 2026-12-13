@@ -1,13 +1,42 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
+import Link from "next/link";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 );
+
+export const metadata = {
+  title: "Airport Transfers in East Africa | Rate-It",
+  description:
+    "Find and compare airport transfers in Uganda, Kenya, Tanzania, Rwanda and Ethiopia. Discover airport pickups, private transfers and verified providers with Rate-It East Africa.",
+  keywords: [
+    "airport transfers in Uganda",
+    "airport pickups in Uganda",
+    "airport transfers in Kenya",
+    "airport transfers in Tanzania",
+    "airport transfers in Rwanda",
+    "airport transfers in Ethiopia",
+    "East Africa airport transfers",
+    "private airport transfers",
+    "Rate-It East Africa",
+  ],
+  alternates: {
+    canonical: "https://rate-it-three.vercel.app/transfers",
+  },
+  openGraph: {
+    title: "Compare Airport Transfers Across East Africa | Rate-It",
+    description:
+      "Discover airport pickups and private transfer services across Uganda, Kenya, Tanzania, Rwanda and Ethiopia.",
+    url: "https://rate-it-three.vercel.app/transfers",
+    siteName: "Rate-It East Africa",
+    type: "website",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
+};
 
 type Transfer = {
   id: string;
@@ -39,6 +68,12 @@ type Review = {
   rating: number;
   review_text: string | null;
   created_at: string;
+};
+
+type PageProps = {
+  searchParams: Promise<{
+    destination?: string;
+  }>;
 };
 
 function getText(value: unknown): string {
@@ -79,55 +114,36 @@ function isPremiumActive(service: Transfer): boolean {
   return true;
 }
 
-export default function TransfersPage() {
-  const [services, setServices] = useState<Transfer[]>([]);
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [error, setError] = useState("");
+export default async function TransfersPage({
+  searchParams,
+}: PageProps) {
+  const params = await searchParams;
+  const search = params.destination?.trim() || "";
 
-  useEffect(() => {
-    async function loadTransfers() {
-      try {
-        const { data, error } = await supabase
-          .from("transfer_services")
-          .select("*")
-          .limit(100);
+  const { data, error } = await supabase
+    .from("transfer_services")
+    .select("*")
+    .limit(100);
 
-        if (error) throw error;
+  const services = (data || []) as Transfer[];
 
-        const transferServices = (data || []) as Transfer[];
-        setServices(transferServices);
+  const serviceIds = services.map((service) => String(service.id));
 
-        const serviceIds = transferServices.map((service) =>
-          String(service.id)
-        );
+  let reviews: Review[] = [];
 
-        if (serviceIds.length > 0) {
-          const { data: reviewData, error: reviewError } = await supabase
-            .from("reviews")
-            .select("id, service_id, rating, review_text, created_at")
-            .eq("service_type", "airport_transfer")
-            .eq("status", "approved")
-            .in("service_id", serviceIds)
-            .order("created_at", { ascending: false });
+  if (serviceIds.length > 0) {
+    const { data: reviewData, error: reviewError } = await supabase
+      .from("reviews")
+      .select("id, service_id, rating, review_text, created_at")
+      .eq("service_type", "airport_transfer")
+      .eq("status", "approved")
+      .in("service_id", serviceIds)
+      .order("created_at", { ascending: false });
 
-          if (reviewError) {
-            console.error("Unable to load transfer reviews:", reviewError);
-          } else {
-            setReviews((reviewData || []) as Review[]);
-          }
-        }
-      } catch (err) {
-        console.error("Unable to load airport transfers:", err);
-        setError("Unable to load airport transfer services.");
-      } finally {
-        setLoading(false);
-      }
+    if (!reviewError) {
+      reviews = (reviewData || []) as Review[];
     }
-
-    loadTransfers();
-  }, []);
+  }
 
   const filteredServices = services
     .filter((service) => {
@@ -147,12 +163,13 @@ export default function TransfersPage() {
     })
     .sort(
       (a, b) =>
-        Number(isPremiumActive(b)) - Number(isPremiumActive(a))
+        Number(isPremiumActive(b)) -
+        Number(isPremiumActive(a))
     );
 
   function getServiceReviews(serviceId: string) {
     return reviews.filter(
-      (review) => review.service_id === String(serviceId)
+      (review) => String(review.service_id) === String(serviceId)
     );
   }
 
@@ -160,7 +177,7 @@ export default function TransfersPage() {
     if (serviceReviews.length === 0) return 0;
 
     const total = serviceReviews.reduce(
-      (sum, review) => sum + review.rating,
+      (sum, review) => sum + Number(review.rating || 0),
       0
     );
 
@@ -200,15 +217,29 @@ export default function TransfersPage() {
         </h1>
 
         <p className="text-blue-100 mb-8">
-          Find reliable airport pickups and private transfers.
+          Find reliable airport pickups and private transfers across
+          Uganda, Kenya, Tanzania, Rwanda and Ethiopia.
         </p>
 
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search airport, destination or vehicle"
-          className="w-full max-w-2xl p-4 rounded-xl text-gray-900"
-        />
+        <form
+          action="/transfers"
+          method="GET"
+          className="max-w-2xl mx-auto"
+        >
+          <input
+            name="destination"
+            defaultValue={search}
+            placeholder="Search airport, destination or vehicle"
+            className="w-full p-4 rounded-xl text-gray-900"
+          />
+
+          <button
+            type="submit"
+            className="mt-3 bg-blue-600 hover:bg-blue-700 rounded-xl px-8 py-3 font-semibold"
+          >
+            Search transfers
+          </button>
+        </form>
       </section>
 
       <section className="max-w-7xl mx-auto px-5 pt-10">
@@ -251,11 +282,13 @@ export default function TransfersPage() {
           Airport transfer services
         </h2>
 
-        {loading && <p>Loading transfer services...</p>}
+        {error && (
+          <p className="text-red-600">
+            Unable to load airport transfer services.
+          </p>
+        )}
 
-        {error && <p className="text-red-600">{error}</p>}
-
-        {!loading && !error && filteredServices.length === 0 && (
+        {!error && filteredServices.length === 0 && (
           <div className="bg-white rounded-xl p-10 text-center border">
             <h3 className="text-xl font-bold mb-2">
               No transfer services available yet
@@ -274,176 +307,197 @@ export default function TransfersPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredServices.map((service) => {
-            const premium = isPremiumActive(service);
-            const verified = isVerified(service);
-            const serviceReviews = getServiceReviews(service.id);
-            const averageRating = getAverageRating(serviceReviews);
+        {!error && filteredServices.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredServices.map((service) => {
+              const premium = isPremiumActive(service);
+              const verified = isVerified(service);
+              const serviceReviews = getServiceReviews(service.id);
+              const averageRating = getAverageRating(serviceReviews);
 
-            return (
-              <article
-                key={service.id}
-                className={`bg-white rounded-xl overflow-hidden shadow-sm border-2 ${
-                  premium ? "border-yellow-400" : "border-gray-200"
-                }`}
-              >
-                <div className="h-44 bg-gray-200 flex items-center justify-center">
-                  <span className="text-gray-500">
-                    Transfer vehicle
-                  </span>
-                </div>
-
-                <div className="p-5">
-                  {premium && (
-                    <span className="inline-block mb-3 rounded-full bg-yellow-400 px-4 py-1 text-xs font-extrabold text-yellow-950">
-                      ★ PREMIUM
+              return (
+                <article
+                  key={service.id}
+                  className={`bg-white rounded-xl overflow-hidden shadow-sm border-2 ${
+                    premium ? "border-yellow-400" : "border-gray-200"
+                  }`}
+                >
+                  <div className="h-44 bg-gray-200 flex items-center justify-center">
+                    <span className="text-gray-500">
+                      Transfer vehicle
                     </span>
-                  )}
+                  </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-xl font-bold">
-                      {service.service_name || service.vehicle_type || "Airport transfer"}
-                    </h3>
-
-                    {verified && (
-                      <span
-                        className="inline-flex items-center gap-1 text-blue-600 text-xs font-semibold"
-                        title="Verified airport transfer provider"
-                        aria-label="Verified airport transfer provider"
-                      >
-                        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold">
-                          ✓
-                        </span>
-                        Verified
+                  <div className="p-5">
+                    {premium && (
+                      <span className="inline-block mb-3 rounded-full bg-yellow-400 px-4 py-1 text-xs font-extrabold text-yellow-950">
+                        ★ PREMIUM
                       </span>
                     )}
-                  </div>
 
-                  <div className="mt-3">
-                    {serviceReviews.length > 0 ? (
-                      <>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-yellow-500 text-lg tracking-wide">
-                            {"★".repeat(Math.round(averageRating))}
-                            {"☆".repeat(5 - Math.round(averageRating))}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-xl font-bold">
+                        {service.service_name ||
+                          service.vehicle_type ||
+                          "Airport transfer"}
+                      </h3>
+
+                      {verified && (
+                        <span
+                          className="inline-flex items-center gap-1 text-blue-600 text-xs font-semibold"
+                          title="Verified airport transfer provider"
+                          aria-label="Verified airport transfer provider"
+                        >
+                          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                            ✓
                           </span>
-
-                          <span className="font-semibold text-gray-800">
-                            {averageRating.toFixed(1)}/5
-                          </span>
-
-                          <span className="text-sm text-gray-500">
-                            ({serviceReviews.length}{" "}
-                            {serviceReviews.length === 1 ? "review" : "reviews"})
-                          </span>
-                        </div>
-
-                        <div className="mt-3 space-y-3">
-                          {serviceReviews.slice(0, 3).map((review) => (
-                            <div
-                              key={review.id}
-                              className="rounded-lg bg-gray-50 border p-3"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-yellow-500">
-                                  {"★".repeat(review.rating)}
-                                  {"☆".repeat(5 - review.rating)}
-                                </span>
-
-                                <span className="text-xs text-gray-400">
-                                  {new Date(review.created_at).toLocaleDateString()}
-                                </span>
-                              </div>
-
-                              <p className="text-xs font-semibold text-green-700 mt-1">
-                                Verified customer
-                              </p>
-
-                              {review.review_text && (
-                                <p className="text-sm text-gray-600 mt-2 whitespace-pre-wrap">
-                                  {review.review_text}
-                                </p>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </>
-                    ) : (
-                      <p className="text-sm text-gray-500">
-                        No customer reviews yet
-                      </p>
-                    )}
-                  </div>
-
-                  <p className="text-gray-500 mt-3">
-                    {service.airport_name ||
-                      service.pickup_location ||
-                      "Pickup location available on request"}
-                  </p>
-
-                  {service.pickup_location && service.airport_name && (
-                    <p className="text-gray-500 text-sm mt-2">
-                      Pickup: {service.pickup_location}
-                    </p>
-                  )}
-
-                  <p className="text-gray-500 text-sm mt-2">
-                    Destination: {service.dropoff_location || "Contact provider"}
-                  </p>
-
-                  {service.country && (
-                    <p className="text-gray-500 text-sm mt-2">
-                      {service.country}
-                    </p>
-                  )}
-
-                  {service.max_passengers && (
-                    <p className="text-sm text-gray-600 mt-2">
-                      {service.max_passengers} passengers
-                    </p>
-                  )}
-
-                  {service.vehicle_type && (
-                    <p className="text-sm text-gray-600 mt-2">
-                      Vehicle: {service.vehicle_type}
-                    </p>
-                  )}
-
-                  {service.description && (
-                    <p className="text-gray-600 text-sm mt-3">
-                      {service.description}
-                    </p>
-                  )}
-
-                  <div className="flex flex-wrap justify-between items-center gap-3 mt-5">
-                    <div>
-                      <p className="text-blue-800 font-bold">
-                        {service.currency || "UGX"}{" "}
-                        {typeof service.price === "number"
-                          ? service.price.toLocaleString()
-                          : "Contact"}
-                      </p>
-
-                      <p className="text-xs text-gray-500">
-                        Per trip
-                      </p>
+                          Verified
+                        </span>
+                      )}
                     </div>
 
-                    <Link
-                      href={`/transfers/book?service=${encodeURIComponent(
-                        String(service.id)
-                      )}`}
-                      className="bg-blue-700 text-white rounded-lg px-5 py-3 font-semibold"
-                    >
-                      Book transfer
-                    </Link>
+                    <div className="mt-3">
+                      {serviceReviews.length > 0 ? (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-yellow-500 text-lg tracking-wide">
+                              {"★".repeat(Math.round(averageRating))}
+                              {"☆".repeat(5 - Math.round(averageRating))}
+                            </span>
+
+                            <span className="font-semibold text-gray-800">
+                              {averageRating.toFixed(1)}/5
+                            </span>
+
+                            <span className="text-sm text-gray-500">
+                              ({serviceReviews.length}{" "}
+                              {serviceReviews.length === 1
+                                ? "review"
+                                : "reviews"}
+                              )
+                            </span>
+                          </div>
+
+                          <div className="mt-3 space-y-3">
+                            {serviceReviews.slice(0, 3).map((review) => (
+                              <div
+                                key={review.id}
+                                className="rounded-lg bg-gray-50 border p-3"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-yellow-500">
+                                    {"★".repeat(
+                                      Math.max(
+                                        0,
+                                        Math.min(5, Math.round(review.rating))
+                                      )
+                                    )}
+                                    {"☆".repeat(
+                                      5 -
+                                        Math.max(
+                                          0,
+                                          Math.min(5, Math.round(review.rating))
+                                        )
+                                    )}
+                                  </span>
+
+                                  <span className="text-xs text-gray-400">
+                                    {new Date(
+                                      review.created_at
+                                    ).toLocaleDateString()}
+                                  </span>
+                                </div>
+
+                                <p className="text-xs font-semibold text-green-700 mt-1">
+                                  Verified customer
+                                </p>
+
+                                {review.review_text && (
+                                  <p className="text-sm text-gray-600 mt-2 whitespace-pre-wrap">
+                                    {review.review_text}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-sm text-gray-500">
+                          No customer reviews yet
+                        </p>
+                      )}
+                    </div>
+
+                    <p className="text-gray-500 mt-3">
+                      {service.airport_name ||
+                        service.pickup_location ||
+                        "Pickup location available on request"}
+                    </p>
+
+                    {service.pickup_location && service.airport_name && (
+                      <p className="text-gray-500 text-sm mt-2">
+                        Pickup: {service.pickup_location}
+                      </p>
+                    )}
+
+                    <p className="text-gray-500 text-sm mt-2">
+                      Destination:{" "}
+                      {service.dropoff_location || "Contact provider"}
+                    </p>
+
+                    {service.country && (
+                      <p className="text-gray-500 text-sm mt-2">
+                        {service.country}
+                      </p>
+                    )}
+
+                    {service.max_passengers && (
+                      <p className="text-sm text-gray-600 mt-2">
+                        {service.max_passengers} passengers
+                      </p>
+                    )}
+
+                    {service.vehicle_type && (
+                      <p className="text-sm text-gray-600 mt-2">
+                        Vehicle: {service.vehicle_type}
+                      </p>
+                    )}
+
+                    {service.description && (
+                      <p className="text-gray-600 text-sm mt-3">
+                        {service.description}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap justify-between items-center gap-3 mt-5">
+                      <div>
+                        <p className="text-blue-800 font-bold">
+                          {service.currency || "UGX"}{" "}
+                          {typeof service.price === "number"
+                            ? service.price.toLocaleString()
+                            : "Contact"}
+                        </p>
+
+                        <p className="text-xs text-gray-500">
+                          Per trip
+                        </p>
+                      </div>
+
+                      <Link
+                        href={`/transfers/book?service=${encodeURIComponent(
+                          String(service.id)
+                        )}`}
+                        className="bg-blue-700 text-white rounded-lg px-5 py-3 font-semibold"
+                      >
+                        Book transfer
+                      </Link>
+                    </div>
                   </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <footer className="bg-blue-950 text-white px-5 py-8 mt-12">
