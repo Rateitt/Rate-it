@@ -16,14 +16,17 @@ type Transfer = {
   service_name?: string;
   vehicle_type?: string;
   airport?: string;
+  airport_name?: string;
   pickup_location?: string;
   destination?: string;
+  dropoff_location?: string;
   city?: string;
   country?: string;
   price?: number;
   price_per_trip?: number;
   currency?: string;
   seats?: number;
+  max_passenger?: number;
   description?: string;
   status?: string;
   verification_status?: string;
@@ -122,7 +125,8 @@ export default function TransfersPage() {
             setReviews((reviewData || []) as Review[]);
           }
         }
-      } catch {
+      } catch (err) {
+        console.error("Unable to load airport transfers:", err);
         setError("Unable to load airport transfer services.");
       } finally {
         setLoading(false);
@@ -139,22 +143,23 @@ export default function TransfersPage() {
         service.service_name,
         service.vehicle_type,
         service.airport,
+        service.airport_name,
         service.pickup_location,
         service.destination,
+        service.dropoff_location,
         service.city,
         service.country,
       ]
+        .filter(Boolean)
         .join(" ")
         .toLowerCase();
 
       return details.includes(search.toLowerCase());
     })
-    .sort((a, b) => {
-      return (
-        Number(isPremiumActive(b)) -
-        Number(isPremiumActive(a))
-      );
-    });
+    .sort(
+      (a, b) =>
+        Number(isPremiumActive(b)) - Number(isPremiumActive(a))
+    );
 
   function getServiceReviews(serviceId: string | number) {
     return reviews.filter(
@@ -217,7 +222,6 @@ export default function TransfersPage() {
         />
       </section>
 
-      {/* Airport transfer provider registration */}
       <section className="max-w-7xl mx-auto px-5 pt-10">
         <div className="rounded-2xl bg-white border border-blue-100 shadow-sm p-7 md:p-10 text-center">
           <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-3">
@@ -288,13 +292,20 @@ export default function TransfersPage() {
             const serviceReviews = getServiceReviews(service.id);
             const averageRating = getAverageRating(serviceReviews);
 
+            const airportName =
+              service.airport_name || service.airport;
+
+            const dropoffLocation =
+              service.dropoff_location || service.destination;
+
+            const passengerCapacity =
+              service.max_passenger || service.seats;
+
             return (
               <article
                 key={service.id}
                 className={`bg-white rounded-xl overflow-hidden shadow-sm border-2 ${
-                  premium
-                    ? "border-yellow-400"
-                    : "border-gray-200"
+                  premium ? "border-yellow-400" : "border-gray-200"
                 }`}
               >
                 <div className="h-44 bg-gray-200 flex items-center justify-center">
@@ -332,7 +343,6 @@ export default function TransfersPage() {
                     )}
                   </div>
 
-                  {/* Customer ratings */}
                   <div className="mt-3">
                     {serviceReviews.length > 0 ? (
                       <>
@@ -394,13 +404,19 @@ export default function TransfersPage() {
                   </div>
 
                   <p className="text-gray-500 mt-3">
-                    {service.airport ||
+                    {airportName ||
                       service.pickup_location ||
                       "Pickup location available on request"}
                   </p>
 
+                  {service.pickup_location && airportName && (
+                    <p className="text-gray-500 text-sm mt-2">
+                      Pickup: {service.pickup_location}
+                    </p>
+                  )}
+
                   <p className="text-gray-500 text-sm mt-2">
-                    Destination: {service.destination || "Contact provider"}
+                    Destination: {dropoffLocation || "Contact provider"}
                   </p>
 
                   {(service.city || service.country) && (
@@ -411,9 +427,15 @@ export default function TransfersPage() {
                     </p>
                   )}
 
-                  {service.seats && (
+                  {passengerCapacity && (
                     <p className="text-sm text-gray-600 mt-2">
-                      {service.seats} passengers
+                      {passengerCapacity} passengers
+                    </p>
+                  )}
+
+                  {service.vehicle_type && (
+                    <p className="text-sm text-gray-600 mt-2">
+                      Vehicle: {service.vehicle_type}
                     </p>
                   )}
 
@@ -455,7 +477,9 @@ export default function TransfersPage() {
 
       <footer className="bg-blue-950 text-white px-5 py-8 mt-12">
         <div className="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-4">
-          <p>© {new Date().getFullYear()} Rate-It. Discover. Compare. Stay.</p>
+          <p>
+            © {new Date().getFullYear()} Rate-It. Discover. Compare. Stay.
+          </p>
 
           <div className="flex flex-wrap gap-5 text-sm">
             <Link href="/contact">Contact</Link>
