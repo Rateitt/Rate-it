@@ -16,13 +16,16 @@ type TransferService = {
   service_name: string | null;
   description: string | null;
   airport_name: string | null;
-  pick_up_location: string | null;
-  drop_off_location: string | null;
+  pickup_location: string | null;
+  dropoff_location: string | null;
   vehicle_type: string | null;
   max_passengers: number | null;
   price: number | null;
   currency: string | null;
   status: string | null;
+  verification_status: string | null;
+  verification_notes: string | null;
+  verified_at: string | null;
   created_at: string | null;
   updated_at: string | null;
 };
@@ -64,7 +67,7 @@ export default function AirportTransfersManagementPage() {
         const { data, error } = await supabase
           .from("transfer_services")
           .select(
-            "id, provider_id, service_name, description, airport_name, pick_up_location, drop_off_location, vehicle_type, max_passengers, price, currency, status, created_at, updated_at"
+            "id, provider_id, service_name, description, airport_name, pickup_location, dropoff_location, vehicle_type, max_passengers, price, currency, status, verification_status, verification_notes, verified_at, created_at, updated_at"
           )
           .order("created_at", { ascending: false });
 
@@ -80,7 +83,9 @@ export default function AirportTransfersManagementPage() {
 
         if (active) {
           setErrorMessage(
-            "Unable to load airport transfer services. Check the Supabase table permissions."
+            error instanceof Error
+              ? error.message
+              : "Unable to load airport transfer services. Check the Supabase table permissions."
           );
         }
       } finally {
@@ -104,10 +109,11 @@ export default function AirportTransfersManagementPage() {
       [
         service.service_name,
         service.airport_name,
-        service.pick_up_location,
-        service.drop_off_location,
+        service.pickup_location,
+        service.dropoff_location,
         service.vehicle_type,
         service.status,
+        service.verification_status,
         service.provider_id,
         service.id,
       ]
@@ -115,6 +121,14 @@ export default function AirportTransfersManagementPage() {
         .some((value) => String(value).toLowerCase().includes(term))
     );
   }, [services, search]);
+
+  function isVerified(status: string | null) {
+    return status?.toLowerCase() === "approved";
+  }
+
+  function formatDate(value: string | null) {
+    return value ? new Date(value).toLocaleString() : "Not available";
+  }
 
   if (loading) {
     return (
@@ -205,6 +219,7 @@ export default function AirportTransfersManagementPage() {
             <div className="divide-y">
               {filteredServices.map((service) => {
                 const expanded = selectedService === service.id;
+                const verified = isVerified(service.verification_status);
 
                 return (
                   <div key={service.id} className="p-5">
@@ -217,9 +232,20 @@ export default function AirportTransfersManagementPage() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
-                          <h3 className="text-lg font-bold">
-                            {service.service_name || "Unnamed transfer service"}
-                          </h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-lg font-bold">
+                              {service.service_name || "Unnamed transfer service"}
+                            </h3>
+
+                            {verified && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[10px] text-white">
+                                  ✓
+                                </span>
+                                Verified
+                              </span>
+                            )}
+                          </div>
 
                           <p className="text-gray-600 mt-1">
                             {service.airport_name || "Airport not specified"}
@@ -228,9 +254,9 @@ export default function AirportTransfersManagementPage() {
                           </p>
 
                           <p className="text-sm text-gray-500 mt-1">
-                            {service.pick_up_location || "Pickup not specified"}
+                            {service.pickup_location || "Pickup not specified"}
                             {" → "}
-                            {service.drop_off_location || "Drop-off not specified"}
+                            {service.dropoff_location || "Drop-off not specified"}
                           </p>
                         </div>
 
@@ -243,6 +269,16 @@ export default function AirportTransfersManagementPage() {
 
                           <span className="inline-block text-sm bg-gray-100 rounded-full px-3 py-1 mt-2">
                             {service.status || "Status not specified"}
+                          </span>
+
+                          <span
+                            className={`block text-xs font-semibold rounded-full px-3 py-1 mt-2 ${
+                              verified
+                                ? "bg-blue-50 text-blue-700"
+                                : "bg-amber-50 text-amber-700"
+                            }`}
+                          >
+                            Verification: {service.verification_status || "Pending"}
                           </span>
                         </div>
                       </div>
@@ -280,12 +316,12 @@ export default function AirportTransfersManagementPage() {
 
                         <p>
                           <strong>Pickup Location:</strong>{" "}
-                          {service.pick_up_location || "Not provided"}
+                          {service.pickup_location || "Not provided"}
                         </p>
 
                         <p>
                           <strong>Drop-off Location:</strong>{" "}
-                          {service.drop_off_location || "Not provided"}
+                          {service.dropoff_location || "Not provided"}
                         </p>
 
                         <p>
@@ -306,22 +342,33 @@ export default function AirportTransfersManagementPage() {
                         </p>
 
                         <p>
-                          <strong>Status:</strong>{" "}
+                          <strong>Service Status:</strong>{" "}
                           {service.status || "Not provided"}
                         </p>
 
                         <p>
+                          <strong>Verification Status:</strong>{" "}
+                          {service.verification_status || "Pending"}
+                        </p>
+
+                        <p>
+                          <strong>Verification Notes:</strong>{" "}
+                          {service.verification_notes || "No verification notes"}
+                        </p>
+
+                        <p>
+                          <strong>Verified At:</strong>{" "}
+                          {formatDate(service.verified_at)}
+                        </p>
+
+                        <p>
                           <strong>Created At:</strong>{" "}
-                          {service.created_at
-                            ? new Date(service.created_at).toLocaleString()
-                            : "Not available"}
+                          {formatDate(service.created_at)}
                         </p>
 
                         <p>
                           <strong>Updated At:</strong>{" "}
-                          {service.updated_at
-                            ? new Date(service.updated_at).toLocaleString()
-                            : "Not available"}
+                          {formatDate(service.updated_at)}
                         </p>
                       </div>
                     )}
