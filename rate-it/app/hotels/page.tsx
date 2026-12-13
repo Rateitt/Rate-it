@@ -137,11 +137,20 @@ export default function HotelsPage() {
 
   const filteredHotels = hotels
     .filter((hotel) => {
-      if (
-        selectedCountry &&
-        hotel.country?.trim().toLowerCase() !== selectedCountry
-      ) {
-        return false;
+      if (selectedCountry) {
+        const hotelCountry = (hotel.country || "").trim().toLowerCase();
+        const hotelLocation = (hotel.location || "").trim().toLowerCase();
+
+        // Use the country column when it has a value.
+        // If country is NULL or empty, use the location as a fallback.
+        const matchesCountry = hotelCountry
+          ? hotelCountry === selectedCountry
+          : hotelLocation === selectedCountry ||
+            hotelLocation.endsWith(`, ${selectedCountry}`);
+
+        if (!matchesCountry) {
+          return false;
+        }
       }
 
       if (!searchText) return true;
