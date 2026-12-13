@@ -1,4 +1,51 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy | Rate-It East Africa",
+  description:
+    "Read the Rate-It East Africa Privacy Policy to understand how we collect, use, protect and share personal information when you use our hotel, property rental, car rental and airport transfer marketplace.",
+  keywords: [
+    "Rate-It Privacy Policy",
+    "Rate-It East Africa privacy",
+    "data protection East Africa",
+    "customer privacy",
+    "hotel booking privacy",
+    "property rental privacy",
+    "car rental privacy",
+    "airport transfer privacy",
+    "Uganda",
+    "Kenya",
+    "Tanzania",
+    "Zanzibar",
+    "Rwanda",
+    "Ethiopia",
+  ],
+  alternates: {
+    canonical: "/privacy",
+  },
+  openGraph: {
+    title: "Privacy Policy | Rate-It East Africa",
+    description:
+      "Learn how Rate-It protects and handles your personal information when you use our travel and accommodation marketplace.",
+    url: "/privacy",
+    siteName: "Rate-It East Africa",
+    type: "website",
+    images: [
+      {
+        url: "/logo.png",
+        alt: "Rate-It East Africa",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Privacy Policy | Rate-It East Africa",
+    description:
+      "Read how Rate-It handles and protects your personal information.",
+    images: ["/logo.png"],
+  },
+};
 
 export default function PrivacyPage() {
   return (
@@ -72,7 +119,7 @@ export default function PrivacyPage() {
             Eligible car rental and airport transfer services may
             support online payments through third-party payment
             providers. Payment information is handled according
-            to the applicable payment provider's security and
+            to the applicable payment provider&apos;s security and
             privacy policies.
           </p>
         </section>
@@ -90,7 +137,7 @@ export default function PrivacyPage() {
             <li>Authorities where disclosure is legally required.</li>
           </ul>
           <p className="mt-3">
-            We do not sell customers' personal information as a
+            We do not sell customers&apos; personal information as a
             business practice.
           </p>
         </section>
