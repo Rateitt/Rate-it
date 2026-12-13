@@ -12,10 +12,16 @@ type TransferService = {
   pickup_location?: string;
   dropoff_location?: string;
   vehicle_type?: string;
+  country?: string;
+  max_passenger?: number;
   max_passengers?: number;
   price?: number;
   currency?: string;
 };
+
+function getPassengerLimit(service: TransferService): number | undefined {
+  return service.max_passenger || service.max_passengers || undefined;
+}
 
 export default function TransferBookingPage() {
   const router = useRouter();
@@ -40,6 +46,7 @@ export default function TransferBookingPage() {
         .eq("status", "active");
 
       if (error) {
+        console.error("Unable to load transfer services:", error);
         setMessage("Unable to load transfer services.");
       } else {
         const available = (data || []) as TransferService[];
@@ -47,7 +54,11 @@ export default function TransferBookingPage() {
 
         if (available.length > 0) {
           setServiceId(String(available[0].id));
-          setPickup(available[0].pickup_location || "");
+          setPickup(
+            available[0].pickup_location ||
+              available[0].airport_name ||
+              ""
+          );
           setDropoff(available[0].dropoff_location || "");
         }
       }
@@ -64,13 +75,19 @@ export default function TransferBookingPage() {
 
   function changeService(value: string) {
     setServiceId(value);
+
     const service = services.find(
       (item) => String(item.id) === value
     );
 
     if (service) {
-      setPickup(service.pickup_location || "");
+      setPickup(
+        service.pickup_location ||
+          service.airport_name ||
+          ""
+      );
       setDropoff(service.dropoff_location || "");
+      setPassengers("1");
     }
   }
 
@@ -78,19 +95,30 @@ export default function TransferBookingPage() {
     event.preventDefault();
     setMessage("");
 
-    if (!selectedService || !pickupDate || !pickupTime || !pickup || !dropoff) {
+    if (
+      !selectedService ||
+      !pickupDate ||
+      !pickupTime ||
+      !pickup.trim() ||
+      !dropoff.trim()
+    ) {
       setMessage("Please complete all required fields.");
       return;
     }
 
     const passengerCount = Number(passengers);
+    const passengerLimit = getPassengerLimit(selectedService);
 
     if (
+      !Number.isInteger(passengerCount) ||
       passengerCount < 1 ||
-      (selectedService.max_passengers &&
-        passengerCount > selectedService.max_passengers)
+      (passengerLimit && passengerCount > passengerLimit)
     ) {
-      setMessage("Please enter a valid number of passengers.");
+      setMessage(
+        passengerLimit
+          ? `This vehicle can carry a maximum of ${passengerLimit} passengers.`
+          : "Please enter a valid number of passengers."
+      );
       return;
     }
 
@@ -111,8 +139,8 @@ export default function TransferBookingPage() {
         customer_user_id: authData.user.id,
         pickup_date: pickupDate,
         pickup_time: pickupTime,
-        pickup_location: pickup,
-        dropoff_location: dropoff,
+        pickup_location: pickup.trim(),
+        dropoff_location: dropoff.trim(),
         passengers: passengerCount,
         total_price: selectedService.price || 0,
         currency: selectedService.currency || "UGX",
@@ -124,6 +152,7 @@ export default function TransferBookingPage() {
     setSubmitting(false);
 
     if (error) {
+      console.error("Transfer booking error:", error);
       setMessage("Unable to submit your booking. Please try again.");
       return;
     }
@@ -132,7 +161,11 @@ export default function TransferBookingPage() {
   }
 
   if (loading) {
-    return <main className="p-10 text-center">Loading transfer services...</main>;
+    return (
+      <main className="p-10 text-center">
+        Loading transfer services...
+      </main>
+    );
   }
 
   return (
@@ -158,7 +191,10 @@ export default function TransferBookingPage() {
 
         {services.length === 0 ? (
           <div className="bg-gray-50 rounded-xl p-6 text-center">
-            <p className="font-semibold">No transfer services available yet.</p>
+            <p className="font-semibold">
+              No transfer services available yet.
+            </p>
+
             <p className="text-gray-500 text-sm mt-2">
               Please check back later.
             </p>
@@ -169,6 +205,7 @@ export default function TransferBookingPage() {
               <label className="block font-semibold mb-2">
                 Select transfer service
               </label>
+
               <select
                 value={serviceId}
                 onChange={(e) => changeService(e.target.value)}
@@ -178,7 +215,10 @@ export default function TransferBookingPage() {
                 {services.map((service) => (
                   <option key={service.id} value={service.id}>
                     {service.service_name}
-                    {service.vehicle_type ? ` - ${service.vehicle_type}` : ""}
+                    {service.vehicle_type
+                      ? ` - ${service.vehicle_type}`
+                      : ""}
+                    {service.country ? ` (${service.country})` : ""}
                   </option>
                 ))}
               </select>
@@ -189,25 +229,46 @@ export default function TransferBookingPage() {
                 <p className="font-semibold">
                   {selectedService.service_name}
                 </p>
+
+                {selectedService.country && (
+                  <p className="text-sm text-gray-600 mt-1">
+                    Country: {selectedService.country}
+                  </p>
+                )}
+
+                {selectedService.airport_name && (
+                  <p className="text-sm text-gray-600 mt-1">
+                    Airport: {selectedService.airport_name}
+                  </p>
+                )}
+
                 {selectedService.description && (
                   <p className="text-sm text-gray-600 mt-1">
                     {selectedService.description}
                   </p>
                 )}
+
                 <p className="text-blue-800 font-bold mt-2">
                   {selectedService.currency || "UGX"}{" "}
-                  {Number(selectedService.price || 0).toLocaleString()}
+                  {Number(
+                    selectedService.price || 0
+                  ).toLocaleString()}
                 </p>
-                {selectedService.max_passengers && (
+
+                {getPassengerLimit(selectedService) && (
                   <p className="text-sm text-gray-600 mt-1">
-                    Maximum passengers: {selectedService.max_passengers}
+                    Maximum passengers:{" "}
+                    {getPassengerLimit(selectedService)}
                   </p>
                 )}
               </div>
             )}
 
             <div>
-              <label className="block font-semibold mb-2">Pickup date</label>
+              <label className="block font-semibold mb-2">
+                Pickup date
+              </label>
+
               <input
                 type="date"
                 required
@@ -219,7 +280,10 @@ export default function TransferBookingPage() {
             </div>
 
             <div>
-              <label className="block font-semibold mb-2">Pickup time</label>
+              <label className="block font-semibold mb-2">
+                Pickup time
+              </label>
+
               <input
                 type="time"
                 required
@@ -233,6 +297,7 @@ export default function TransferBookingPage() {
               <label className="block font-semibold mb-2">
                 Pickup location
               </label>
+
               <input
                 required
                 value={pickup}
@@ -246,6 +311,7 @@ export default function TransferBookingPage() {
               <label className="block font-semibold mb-2">
                 Drop-off location
               </label>
+
               <input
                 required
                 value={dropoff}
@@ -259,10 +325,13 @@ export default function TransferBookingPage() {
               <label className="block font-semibold mb-2">
                 Number of passengers
               </label>
+
               <input
                 type="number"
                 min="1"
-                max={selectedService?.max_passengers || undefined}
+                max={
+                  getPassengerLimit(selectedService!) || undefined
+                }
                 required
                 value={passengers}
                 onChange={(e) => setPassengers(e.target.value)}
@@ -274,6 +343,7 @@ export default function TransferBookingPage() {
               <label className="block font-semibold mb-2">
                 Special requests
               </label>
+
               <textarea
                 rows={3}
                 value={notes}
@@ -288,7 +358,9 @@ export default function TransferBookingPage() {
               disabled={submitting}
               className="w-full bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white font-bold rounded-lg p-4"
             >
-              {submitting ? "Submitting..." : "Submit transfer booking"}
+              {submitting
+                ? "Submitting..."
+                : "Submit transfer booking"}
             </button>
           </form>
         )}
