@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 
@@ -44,7 +45,6 @@ export default function HotelsPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-
     setSearch(params.get("destination") || "");
     setCountry(params.get("country") || "");
   }, []);
@@ -141,16 +141,12 @@ export default function HotelsPage() {
         const hotelCountry = (hotel.country || "").trim().toLowerCase();
         const hotelLocation = (hotel.location || "").trim().toLowerCase();
 
-        // Use the country column when it has a value.
-        // If country is NULL or empty, use the location as a fallback.
         const matchesCountry = hotelCountry
           ? hotelCountry === selectedCountry
           : hotelLocation === selectedCountry ||
             hotelLocation.endsWith(`, ${selectedCountry}`);
 
-        if (!matchesCountry) {
-          return false;
-        }
+        if (!matchesCountry) return false;
       }
 
       if (!searchText) return true;
@@ -166,7 +162,6 @@ export default function HotelsPage() {
       const bPremium = featuredHotelIds.includes(b.id);
 
       if (aPremium === bPremium) return 0;
-
       return aPremium ? -1 : 1;
     });
 
@@ -225,6 +220,19 @@ export default function HotelsPage() {
         fontFamily: "Arial, sans-serif",
       }}
     >
+      <head>
+        <title>Find Hotels Across East Africa | Rate-It</title>
+        <meta
+          name="description"
+          content="Discover and compare hotels across Uganda, Kenya, Tanzania, Rwanda and Ethiopia. Explore hotel locations and find your next stay with Rate-It."
+        />
+        <meta name="robots" content="index, follow" />
+        <link
+          rel="canonical"
+          href="https://rate-it-three.vercel.app/hotels"
+        />
+      </head>
+
       <header
         style={{
           background: "#fff",
