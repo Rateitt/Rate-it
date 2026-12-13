@@ -171,6 +171,7 @@ export default function ProviderDashboard() {
     vehicle_type: "Private car",
     max_passengers: "4",
     price: "",
+    country: "Uganda",
     currency: "UGX",
   });
 
@@ -366,10 +367,10 @@ export default function ProviderDashboard() {
 
         setProvider(hotelProfile);
         setIsHotelOwner(true);
-        setHotelIds(hotelData.map((hotel: Item) => hotel.id));
+        setHotelIds(hotelData.map((hotel) => hotel.id));
         setListings(hotelData);
 
-        const ids = hotelData.map((hotel: Item) => hotel.id);
+        const ids = hotelData.map((hotel) => hotel.id);
 
         const { data: bookingData, error: bookingLoadError } =
           await supabase
@@ -399,14 +400,20 @@ export default function ProviderDashboard() {
       setIsHotelOwner(false);
       setHotelIds([]);
 
-      // Use the provider's registered country as the initial car-listing country.
-      const providerCountry = COUNTRIES.find(
-        (country) =>
-          country.toLowerCase() ===
-          String(profile.country || "").trim().toLowerCase()
-      ) || "Uganda";
+      const providerCountry =
+        COUNTRIES.find(
+          (country) =>
+            country.toLowerCase() ===
+            String(profile.country || "").trim().toLowerCase()
+        ) || "Uganda";
 
       setVehicle((current) => ({
+        ...current,
+        country: providerCountry,
+        currency: currencyForCountry(providerCountry),
+      }));
+
+      setTransfer((current) => ({
         ...current,
         country: providerCountry,
         currency: currencyForCountry(providerCountry),
@@ -680,7 +687,8 @@ export default function ProviderDashboard() {
           vehicle_type: transfer.vehicle_type,
           max_passenger: Number(transfer.max_passengers),
           price: Number(transfer.price),
-          currency: transfer.currency,
+          country: transfer.country,
+          currency: currencyForCountry(transfer.country),
           status: "published",
         };
       } else {
@@ -1218,15 +1226,136 @@ export default function ProviderDashboard() {
 
             {provider.provider_type === "airport_transfer" && (
               <>
-                <input required placeholder="Service name" className="w-full rounded border p-3" value={transfer.service_name} onChange={(e) => setTransfer({ ...transfer, service_name: e.target.value })} />
-                <textarea placeholder="Description" className="w-full rounded border p-3" value={transfer.description} onChange={(e) => setTransfer({ ...transfer, description: e.target.value })} />
-                <input placeholder="Airport name" className="w-full rounded border p-3" value={transfer.airport_name} onChange={(e) => setTransfer({ ...transfer, airport_name: e.target.value })} />
-                <input required placeholder="Pickup location" className="w-full rounded border p-3" value={transfer.pickup_location} onChange={(e) => setTransfer({ ...transfer, pickup_location: e.target.value })} />
-                <input required placeholder="Drop-off location" className="w-full rounded border p-3" value={transfer.dropoff_location} onChange={(e) => setTransfer({ ...transfer, dropoff_location: e.target.value })} />
-                <input required placeholder="Vehicle type" className="w-full rounded border p-3" value={transfer.vehicle_type} onChange={(e) => setTransfer({ ...transfer, vehicle_type: e.target.value })} />
-                <input required type="number" min="1" placeholder="Maximum passengers" className="w-full rounded border p-3" value={transfer.max_passengers} onChange={(e) => setTransfer({ ...transfer, max_passengers: e.target.value })} />
-                <input required type="number" min="1" placeholder="Transfer price" className="w-full rounded border p-3" value={transfer.price} onChange={(e) => setTransfer({ ...transfer, price: e.target.value })} />
-                <input required placeholder="Currency e.g. UGX" className="w-full rounded border p-3" value={transfer.currency} onChange={(e) => setTransfer({ ...transfer, currency: e.target.value })} />
+                <input
+                  required
+                  placeholder="Service name"
+                  className="w-full rounded border p-3"
+                  value={transfer.service_name}
+                  onChange={(e) =>
+                    setTransfer({ ...transfer, service_name: e.target.value })
+                  }
+                />
+
+                <textarea
+                  placeholder="Description"
+                  className="w-full rounded border p-3"
+                  value={transfer.description}
+                  onChange={(e) =>
+                    setTransfer({ ...transfer, description: e.target.value })
+                  }
+                />
+
+                <div>
+                  <label className="mb-1 block text-sm font-semibold">
+                    Country
+                  </label>
+                  <select
+                    required
+                    className="w-full rounded border p-3"
+                    value={transfer.country}
+                    onChange={(e) => {
+                      const country = e.target.value;
+                      setTransfer((current) => ({
+                        ...current,
+                        country,
+                        currency: currencyForCountry(country),
+                      }));
+                    }}
+                  >
+                    {COUNTRIES.map((country) => (
+                      <option key={country} value={country}>
+                        {country}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <input
+                  placeholder="Airport name"
+                  className="w-full rounded border p-3"
+                  value={transfer.airport_name}
+                  onChange={(e) =>
+                    setTransfer({ ...transfer, airport_name: e.target.value })
+                  }
+                />
+
+                <input
+                  required
+                  placeholder="Pickup location"
+                  className="w-full rounded border p-3"
+                  value={transfer.pickup_location}
+                  onChange={(e) =>
+                    setTransfer({
+                      ...transfer,
+                      pickup_location: e.target.value,
+                    })
+                  }
+                />
+
+                <input
+                  required
+                  placeholder="Drop-off location"
+                  className="w-full rounded border p-3"
+                  value={transfer.dropoff_location}
+                  onChange={(e) =>
+                    setTransfer({
+                      ...transfer,
+                      dropoff_location: e.target.value,
+                    })
+                  }
+                />
+
+                <input
+                  required
+                  placeholder="Vehicle type"
+                  className="w-full rounded border p-3"
+                  value={transfer.vehicle_type}
+                  onChange={(e) =>
+                    setTransfer({ ...transfer, vehicle_type: e.target.value })
+                  }
+                />
+
+                <input
+                  required
+                  type="number"
+                  min="1"
+                  placeholder="Maximum passengers"
+                  className="w-full rounded border p-3"
+                  value={transfer.max_passengers}
+                  onChange={(e) =>
+                    setTransfer({
+                      ...transfer,
+                      max_passengers: e.target.value,
+                    })
+                  }
+                />
+
+                <input
+                  required
+                  type="number"
+                  min="1"
+                  placeholder="Transfer price"
+                  className="w-full rounded border p-3"
+                  value={transfer.price}
+                  onChange={(e) =>
+                    setTransfer({ ...transfer, price: e.target.value })
+                  }
+                />
+
+                <div>
+                  <label className="mb-1 block text-sm font-semibold">
+                    Listing currency
+                  </label>
+                  <input
+                    readOnly
+                    aria-label="Automatically selected currency"
+                    className="w-full rounded border bg-gray-100 p-3 text-gray-700"
+                    value={transfer.currency}
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Currency is automatically selected based on the country.
+                  </p>
+                </div>
               </>
             )}
 
