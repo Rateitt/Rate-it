@@ -26,6 +26,9 @@ type Property = {
   currency: string | null;
   amenities: unknown;
   status: string | null;
+  verification_status: string | null;
+  verification_notes: string | null;
+  verified_at: string | null;
   created_at: string;
   updated_at: string | null;
 };
@@ -62,7 +65,7 @@ export default function PropertyRentalsManagementPage() {
       const { data, error: fetchError } = await supabase
         .from("properties")
         .select(
-          "id, provider_id, title, description, property_type, country, city, address, latitude, longitude, bedrooms, bathrooms, next_guest, price_per_night, currency, amenities, status, created_at, updated_at"
+          "id, provider_id, title, description, property_type, country, city, address, latitude, longitude, bedrooms, bathrooms, next_guest, price_per_night, currency, amenities, status, verification_status, verification_notes, verified_at, created_at, updated_at"
         )
         .order("created_at", { ascending: false });
 
@@ -94,6 +97,7 @@ export default function PropertyRentalsManagementPage() {
         property.id,
         property.provider_id,
         property.status,
+        property.verification_status,
       ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(term))
@@ -109,6 +113,36 @@ export default function PropertyRentalsManagementPage() {
     if (property.price_per_night === null) return "Price not provided";
 
     return `${property.currency || ""} ${property.price_per_night.toLocaleString()} per night`;
+  }
+
+  function getVerificationStatus(property: Property) {
+    return (property.verification_status || "Pending").toLowerCase();
+  }
+
+  function verificationBadge(property: Property) {
+    const status = getVerificationStatus(property);
+
+    if (status === "approved") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-800">
+          <span className="text-blue-700">✓</span> Verified
+        </span>
+      );
+    }
+
+    if (status === "rejected") {
+      return (
+        <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-800">
+          Rejected
+        </span>
+      );
+    }
+
+    return (
+      <span className="rounded-full bg-yellow-100 px-3 py-1 text-xs font-bold text-yellow-800">
+        Pending Verification
+      </span>
+    );
   }
 
   return (
@@ -198,6 +232,10 @@ export default function PropertyRentalsManagementPage() {
                 >
                   <div className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
                     <div>
+                      <div className="mb-2">
+                        {verificationBadge(property)}
+                      </div>
+
                       <h2 className="text-lg font-bold">
                         {property.title || "Untitled Property"}
                       </h2>
@@ -237,6 +275,24 @@ export default function PropertyRentalsManagementPage() {
                   {isOpen && (
                     <div className="border-t border-slate-200 bg-slate-50 p-5">
                       <h3 className="mb-4 font-bold">Property Details</h3>
+
+                      <div className="mb-5 rounded-lg border border-blue-100 bg-white p-4">
+                        <h4 className="font-bold">Verification Information</h4>
+
+                        <div className="mt-3">
+                          {verificationBadge(property)}
+                        </div>
+
+                        <p className="mt-3 text-sm">
+                          <strong>Verified at:</strong>{" "}
+                          {formatDate(property.verified_at)}
+                        </p>
+
+                        <p className="mt-2 whitespace-pre-wrap text-sm">
+                          <strong>Verification notes:</strong>{" "}
+                          {property.verification_notes || "No verification notes."}
+                        </p>
+                      </div>
 
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div>
