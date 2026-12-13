@@ -17,11 +17,11 @@ const COUNTRIES = [
 ];
 
 type Vehicle = {
-  id: string | number;
+  id: string;
   make?: string;
   model?: string;
   year?: number;
-  type?: string;
+  vehicle_type?: string;
   city?: string;
   country?: string;
   pickup_location?: string;
@@ -29,10 +29,17 @@ type Vehicle = {
   currency?: string;
   seats?: number;
   transmission?: string;
-  fuel?: string;
-  features?: string[];
-  status?: string;
+  fuel_type?: string;
+  features?: string[] | Record<string, unknown>;
+  vehicle_status?: string;
   verification_status?: string;
+  is_premium?: boolean;
+  premium?: boolean;
+  premium_status?: string;
+  subscription_status?: string;
+  premium_expires_at?: string;
+  subscription_expires_at?: string;
+  featured_until?: string;
   [key: string]: unknown;
 };
 
@@ -135,10 +142,10 @@ export default function CarsPage() {
 
     if (
       countryParam &&
-      (COUNTRIES.some(
+      COUNTRIES.some(
         (country) =>
           country.toLowerCase() === countryParam.toLowerCase()
-      ))
+      )
     ) {
       setSelectedCountry(
         COUNTRIES.find(
@@ -194,7 +201,7 @@ export default function CarsPage() {
       const text = [
         car.make,
         car.model,
-        car.type,
+        car.vehicle_type,
         car.city,
         car.country,
         car.pickup_location,
@@ -218,22 +225,20 @@ export default function CarsPage() {
       );
     });
 
-  function getCarReviews(carId: string | number) {
+  function getCarReviews(carId: string) {
     return reviews.filter(
-      (review) =>
-        String(review.service_id) === String(carId)
+      (review) => String(review.service_id) === String(carId)
     );
   }
 
-  function getAverageRating(carId: string | number): string {
+  function getAverageRating(carId: string): string {
     const carReviews = getCarReviews(carId);
 
     if (carReviews.length === 0) return "0.0";
 
     const average =
       carReviews.reduce(
-        (total, review) =>
-          total + Number(review.rating || 0),
+        (total, review) => total + Number(review.rating || 0),
         0
       ) / carReviews.length;
 
@@ -372,7 +377,7 @@ export default function CarsPage() {
 
                     <p className="text-gray-500 mt-2">
                       {car.year || "Year not specified"} ·{" "}
-                      {car.type || "Vehicle"}
+                      {car.vehicle_type || "Vehicle"}
                     </p>
 
                     <p className="text-gray-500 text-sm mt-2">
@@ -412,7 +417,7 @@ export default function CarsPage() {
                     <div className="mt-4 text-sm text-gray-600 space-y-1">
                       {car.seats && <p>{car.seats} seats</p>}
                       {car.transmission && <p>{car.transmission}</p>}
-                      {car.fuel && <p>{car.fuel}</p>}
+                      {car.fuel_type && <p>{car.fuel_type}</p>}
                     </div>
 
                     {Array.isArray(car.features) &&
