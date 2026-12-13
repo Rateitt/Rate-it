@@ -1,6 +1,3 @@
-"use client";
-
-import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
@@ -15,6 +12,39 @@ const COUNTRIES = [
   "Rwanda",
   "Ethiopia",
 ];
+
+export const metadata = {
+  title: "Car Rentals in Uganda, Kenya, Tanzania, Rwanda & Ethiopia | Rate-It",
+  description:
+    "Find and compare rental cars across Uganda, Kenya, Tanzania, Rwanda and Ethiopia. Discover verified car rental providers, compare prices and find the right vehicle for your journey with Rate-It East Africa.",
+  keywords: [
+    "car rentals in Uganda",
+    "car hire in Uganda",
+    "car rentals in Kenya",
+    "car hire in Kenya",
+    "car rentals in Tanzania",
+    "car rentals in Rwanda",
+    "car rentals in Ethiopia",
+    "East Africa car rentals",
+    "vehicle rentals",
+    "Rate-It East Africa",
+  ],
+  alternates: {
+    canonical: "https://rate-it-three.vercel.app/cars",
+  },
+  openGraph: {
+    title: "Compare Car Rentals Across East Africa | Rate-It",
+    description:
+      "Discover and compare rental cars, prices and verified car rental providers across East Africa.",
+    url: "https://rate-it-three.vercel.app/cars",
+    siteName: "Rate-It East Africa",
+    type: "website",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
+};
 
 type Vehicle = {
   id: string;
@@ -31,7 +61,6 @@ type Vehicle = {
   transmission?: string;
   fuel_type?: string;
   features?: string[] | Record<string, unknown>;
-  vehicle_status?: string;
   verification_status?: string;
   is_premium?: boolean;
   premium?: boolean;
@@ -49,36 +78,36 @@ type CarReview = {
   rating: number;
 };
 
+type PageProps = {
+  searchParams: Promise<{
+    country?: string;
+    destination?: string;
+  }>;
+};
+
 function getText(value: unknown): string {
   return typeof value === "string" ? value.toLowerCase() : "";
 }
 
 function getCarCountry(car: Vehicle): string {
-  if (car.country?.trim()) {
-    return car.country.trim();
-  }
+  if (car.country?.trim()) return car.country.trim();
 
-  const location = [
-    car.city,
-    car.pickup_location,
-  ]
+  const location = [car.city, car.pickup_location]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
 
-  return COUNTRIES.find((country) =>
-    location.includes(country.toLowerCase())
-  ) || "";
+  return (
+    COUNTRIES.find((country) =>
+      location.includes(country.toLowerCase())
+    ) || ""
+  );
 }
 
 function getCarCurrency(car: Vehicle): string {
-  if (car.currency?.trim()) {
-    return car.currency.trim();
-  }
+  if (car.currency?.trim()) return car.currency.trim();
 
-  const country = getCarCountry(car).toLowerCase();
-
-  switch (country) {
+  switch (getCarCountry(car).toLowerCase()) {
     case "ethiopia":
       return "ETB";
     case "kenya":
@@ -87,7 +116,6 @@ function getCarCurrency(car: Vehicle): string {
       return "TZS";
     case "rwanda":
       return "RWF";
-    case "uganda":
     default:
       return "UGX";
   }
@@ -98,18 +126,18 @@ function isVerified(car: Vehicle): boolean {
 }
 
 function isPremiumActive(car: Vehicle): boolean {
-  const premiumStatus =
+  const status =
     getText(car.premium_status) ||
     getText(car.subscription_status);
 
-  const isPremium =
+  const premium =
     car.is_premium === true ||
     car.premium === true ||
-    premiumStatus === "active" ||
-    premiumStatus === "premium" ||
-    premiumStatus === "approved";
+    status === "active" ||
+    status === "premium" ||
+    status === "approved";
 
-  if (!isPremium) return false;
+  if (!premium) return false;
 
   const expiry =
     car.premium_expires_at ||
@@ -127,74 +155,30 @@ function isPremiumActive(car: Vehicle): boolean {
   return true;
 }
 
-export default function CarsPage() {
-  const [cars, setCars] = useState<Vehicle[]>([]);
-  const [reviews, setReviews] = useState<CarReview[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [selectedCountry, setSelectedCountry] = useState("All countries");
-  const [error, setError] = useState("");
+export default async function CarsPage({ searchParams }: PageProps) {
+  const params = await searchParams;
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const countryParam = params.get("country");
-    const destinationParam = params.get("destination");
+  const requestedCountry = COUNTRIES.find(
+    (country) =>
+      country.toLowerCase() ===
+      (params.country || "").toLowerCase()
+  );
 
-    if (
-      countryParam &&
-      COUNTRIES.some(
-        (country) =>
-          country.toLowerCase() === countryParam.toLowerCase()
-      )
-    ) {
-      setSelectedCountry(
-        COUNTRIES.find(
-          (country) =>
-            country.toLowerCase() === countryParam.toLowerCase()
-        )!
-      );
-    }
+  const selectedCountry = requestedCountry || "All countries";
+  const search = params.destination?.trim() || "";
 
-    if (destinationParam) {
-      setSearch(destinationParam);
-    }
+  const [vehicleResult, reviewResult] = await Promise.all([
+    supabase.from("vehicles").select("*").limit(100),
 
-    async function loadCars() {
-      try {
-        const [vehicleResult, reviewResult] = await Promise.all([
-          supabase
-            .from("vehicles")
-            .select("*")
-            .limit(100),
+    supabase
+      .from("reviews")
+      .select("id, service_id, rating")
+      .eq("service_type", "car_rental")
+      .eq("status", "approved"),
+  ]);
 
-          supabase
-            .from("reviews")
-            .select("id, service_id, rating")
-            .eq("service_type", "car_rental")
-            .eq("status", "approved"),
-        ]);
-
-        if (vehicleResult.error) throw vehicleResult.error;
-
-        if (reviewResult.error) {
-          console.error(
-            "Car reviews loading error:",
-            reviewResult.error
-          );
-        }
-
-        setCars((vehicleResult.data || []) as Vehicle[]);
-        setReviews((reviewResult.data || []) as CarReview[]);
-      } catch (err) {
-        console.error("Vehicle loading error:", err);
-        setError("Unable to load vehicles. Please try again.");
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadCars();
-  }, []);
+  const cars = (vehicleResult.data || []) as Vehicle[];
+  const reviews = (reviewResult.data || []) as CarReview[];
 
   const filteredCars = cars
     .filter((car) => {
@@ -218,12 +202,11 @@ export default function CarsPage() {
 
       return matchesSearch && matchesCountry;
     })
-    .sort((a, b) => {
-      return (
+    .sort(
+      (a, b) =>
         Number(isPremiumActive(b)) -
         Number(isPremiumActive(a))
-      );
-    });
+    );
 
   function getCarReviews(carId: string) {
     return reviews.filter(
@@ -272,13 +255,18 @@ export default function CarsPage() {
         </h1>
 
         <p className="text-blue-100 mb-8">
-          Compare vehicles, prices and rental options across East Africa.
+          Compare rental cars, prices and verified providers across
+          Uganda, Kenya, Tanzania, Rwanda and Ethiopia.
         </p>
 
-        <div className="max-w-2xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3">
+        <form
+          action="/cars"
+          method="GET"
+          className="max-w-2xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3"
+        >
           <select
-            value={selectedCountry}
-            onChange={(e) => setSelectedCountry(e.target.value)}
+            name="country"
+            defaultValue={selectedCountry}
             className="w-full p-4 rounded-xl text-gray-900"
           >
             <option value="All countries">All countries</option>
@@ -290,12 +278,19 @@ export default function CarsPage() {
           </select>
 
           <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            name="destination"
+            defaultValue={search}
             placeholder="Search city, car model or vehicle type"
             className="w-full p-4 rounded-xl text-gray-900"
           />
-        </div>
+
+          <button
+            type="submit"
+            className="md:col-span-2 bg-blue-600 hover:bg-blue-700 rounded-xl p-3 font-semibold"
+          >
+            Search rental cars
+          </button>
+        </form>
       </section>
 
       <section className="max-w-7xl mx-auto px-5 py-10">
@@ -309,23 +304,24 @@ export default function CarsPage() {
             : `Showing rental vehicles in ${selectedCountry}.`}
         </p>
 
-        {loading && <p>Loading vehicles...</p>}
+        {vehicleResult.error && (
+          <p className="text-red-600">
+            Unable to load vehicles. Please try again.
+          </p>
+        )}
 
-        {error && <p className="text-red-600">{error}</p>}
-
-        {!loading && !error && filteredCars.length === 0 && (
+        {!vehicleResult.error && filteredCars.length === 0 && (
           <div className="bg-white rounded-xl p-10 text-center border">
             <h3 className="text-xl font-bold mb-2">
               No vehicles available yet
             </h3>
-
             <p className="text-gray-500">
               Check back soon for rental vehicles.
             </p>
           </div>
         )}
 
-        {!loading && !error && (
+        {!vehicleResult.error && filteredCars.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredCars.map((car) => {
               const premium = isPremiumActive(car);
@@ -338,9 +334,7 @@ export default function CarsPage() {
                 <article
                   key={car.id}
                   className={`bg-white rounded-xl overflow-hidden shadow-sm border-2 ${
-                    premium
-                      ? "border-yellow-400"
-                      : "border-gray-200"
+                    premium ? "border-yellow-400" : "border-gray-200"
                   }`}
                 >
                   <div className="h-48 bg-gray-200 flex items-center justify-center">
