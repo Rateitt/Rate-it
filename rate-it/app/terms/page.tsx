@@ -1,4 +1,51 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Terms and Conditions | Rate-It East Africa",
+  description:
+    "Read the Terms and Conditions governing the use of Rate-It East Africa, including hotel bookings, property rentals, car rentals, airport transfers, payments, cancellations and provider responsibilities.",
+  keywords: [
+    "Rate-It Terms and Conditions",
+    "Rate-It East Africa terms",
+    "hotel booking terms East Africa",
+    "property rental terms",
+    "car rental terms",
+    "airport transfer terms",
+    "travel marketplace terms",
+    "booking conditions",
+    "Uganda",
+    "Kenya",
+    "Tanzania",
+    "Zanzibar",
+    "Rwanda",
+    "Ethiopia",
+  ],
+  alternates: {
+    canonical: "/terms",
+  },
+  openGraph: {
+    title: "Terms and Conditions | Rate-It East Africa",
+    description:
+      "Understand the terms for using Rate-It to discover, compare and arrange hotels, homes, cars and airport transfers.",
+    url: "/terms",
+    siteName: "Rate-It East Africa",
+    type: "website",
+    images: [
+      {
+        url: "/logo.png",
+        alt: "Rate-It East Africa",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Terms and Conditions | Rate-It East Africa",
+    description:
+      "Read the terms governing the use of the Rate-It East Africa travel marketplace.",
+    images: ["/logo.png"],
+  },
+};
 
 const sections = [
   {
