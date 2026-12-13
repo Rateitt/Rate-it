@@ -407,7 +407,9 @@ export default function HotelsPage() {
               const isPremium = featuredHotelIds.includes(hotel.id);
 
               const isVerified =
-                hotel.verification_status?.toLowerCase() === "approved";
+                (hotel.verification_status || "")
+                  .trim()
+                  .toLowerCase() === "approved";
 
               const hotelReviews = getHotelReviews(hotel.id);
               const averageRating = getAverageRating(hotelReviews);
