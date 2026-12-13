@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 const destinations = [
@@ -70,28 +71,29 @@ const categories = [
 const services = [
   {
     name: "Hotels",
-    description: "Find and compare hotels in Ethiopia.",
-    path: "/hotels",
+    description: "Find and compare hotels across Ethiopia.",
+    path: "/hotels?country=Ethiopia",
   },
   {
     name: "Homes & Properties",
-    description: "Discover homes and properties for your stay.",
-    path: "/properties",
+    description: "Discover homes, apartments and properties for your stay.",
+    path: "/properties?country=Ethiopia",
   },
   {
     name: "Car Rentals",
-    description: "Find rental cars for your journey.",
-    path: "/cars",
+    description: "Find rental cars for your journey across Ethiopia.",
+    path: "/cars?country=Ethiopia",
   },
   {
     name: "Airport Transfers",
-    description: "Arrange convenient airport transportation.",
-    path: "/transfers",
+    description: "Arrange convenient airport pickups and transfers.",
+    path: "/transfers?country=Ethiopia",
   },
 ];
 
 export default function EthiopiaPage() {
   const router = useRouter();
+
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState("All Destinations");
@@ -118,36 +120,82 @@ export default function EthiopiaPage() {
 
   return (
     <main className="min-h-screen bg-gray-50">
-      <section className="bg-gradient-to-r from-green-900 via-yellow-700 to-red-800 px-6 py-24 text-center text-white">
-        <p className="mb-4 text-lg font-semibold">
-          🇪🇹 WELCOME TO ETHIOPIA
+      {/* Ethiopia Hero */}
+      <section className="bg-blue-950 px-6 py-20 text-center text-white md:py-24">
+        <p className="mb-4 text-sm font-semibold uppercase tracking-widest text-blue-200">
+          Rate-It East Africa | Ethiopia
         </p>
 
         <h1 className="mb-5 text-4xl font-bold md:text-6xl">
           Discover Ethiopia
         </h1>
 
-        <p className="mx-auto max-w-2xl text-lg">
-          Explore Ethiopia's remarkable cities, historic attractions,
-          natural wonders and accommodation with Rate-It East Africa.
+        <p className="mx-auto max-w-2xl text-lg leading-relaxed text-blue-100">
+          Discover, compare and explore hotels, homes, car rentals
+          and airport transfers across Ethiopia's remarkable cities,
+          historic attractions and beautiful destinations.
         </p>
 
-        <button
-          onClick={() => router.push("/hotels?country=Ethiopia")}
-          className="mt-8 rounded-lg bg-white px-8 py-3 font-bold text-gray-900 hover:bg-gray-100"
-        >
-          Explore Hotels
-        </button>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/hotels?country=Ethiopia"
+            className="rounded-lg bg-white px-7 py-3 font-semibold text-blue-950 transition hover:bg-blue-100"
+          >
+            Explore Hotels
+          </Link>
 
-        <p className="mt-5 text-sm font-medium">
+          <Link
+            href="/properties?country=Ethiopia"
+            className="rounded-lg border border-blue-200 px-7 py-3 font-semibold text-white transition hover:bg-blue-900"
+          >
+            Explore Properties
+          </Link>
+        </div>
+
+        <p className="mt-6 text-sm font-medium text-blue-200">
           50 destinations to discover
         </p>
       </section>
 
+      {/* Services */}
       <section className="mx-auto max-w-7xl px-6 py-14">
+        <h2 className="mb-3 text-3xl font-bold text-gray-900">
+          Explore Services in Ethiopia
+        </h2>
+
+        <p className="mb-8 text-gray-600">
+          Hotels. Homes. Cars. Transfers. Find what you need for your
+          journey across Ethiopia.
+        </p>
+
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {services.map((service) => (
+            <Link
+              key={service.name}
+              href={service.path}
+              className="group flex flex-col rounded-xl border border-blue-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:border-blue-400 hover:shadow-md"
+            >
+              <h3 className="mb-2 text-xl font-bold text-blue-950">
+                {service.name}
+              </h3>
+
+              <p className="mb-5 flex-1 text-gray-600">
+                {service.description}
+              </p>
+
+              <span className="font-semibold text-blue-700 group-hover:text-blue-900">
+                Explore →
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Destinations */}
+      <section className="mx-auto max-w-7xl px-6 pb-16">
         <div className="mb-8">
           <h2 className="mb-3 text-3xl font-bold text-gray-900">
-            Explore Ethiopian Destinations
+            Explore Ethiopia Destinations
           </h2>
 
           <p className="text-gray-600">
@@ -156,25 +204,27 @@ export default function EthiopiaPage() {
           </p>
         </div>
 
+        {/* Search */}
         <div className="mb-6">
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search destinations..."
-            className="w-full rounded-lg border border-gray-300 bg-white p-4 text-gray-900 outline-none focus:border-blue-500"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search Ethiopian destinations..."
+            className="w-full rounded-lg border border-gray-300 bg-white p-4 text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           />
         </div>
 
+        {/* Category Filters */}
         <div className="mb-8 flex flex-wrap gap-2">
           {categories.map((category) => (
             <button
               key={category}
               onClick={() => setSelectedCategory(category)}
-              className={`rounded-full px-4 py-2 text-sm font-semibold ${
+              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
                 selectedCategory === category
-                  ? "bg-blue-600 text-white"
-                  : "border border-gray-300 bg-white text-gray-700 hover:bg-gray-100"
+                  ? "bg-blue-700 text-white shadow-sm"
+                  : "border border-blue-100 bg-white text-gray-700 hover:border-blue-400 hover:bg-blue-50"
               }`}
             >
               {category}
@@ -183,103 +233,76 @@ export default function EthiopiaPage() {
         </div>
 
         <p className="mb-5 text-sm text-gray-600">
-          Showing {filteredDestinations.length} of 50 destinations
+          Showing {filteredDestinations.length} of {destinations.length} destinations
         </p>
 
         {filteredDestinations.length > 0 ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filteredDestinations.map((destination, index) => (
-              <article
+            {filteredDestinations.map((destination) => (
+              <button
                 key={destination.name}
-                className="flex flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+                type="button"
+                onClick={() => exploreDestination(destination.name)}
+                className="group flex min-h-52 flex-col rounded-xl border border-blue-100 bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:border-blue-400 hover:shadow-md"
               >
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-blue-600">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-blue-700">
                   {destination.category}
                 </p>
 
-                <h3 className="mb-3 text-lg font-bold text-gray-900">
-                  {index + 1}. {destination.name}
+                <h3 className="mb-3 text-lg font-bold text-gray-900 transition group-hover:text-blue-800">
+                  {destination.name}
                 </h3>
 
-                <p className="mb-5 text-sm text-gray-600">
-                  Discover accommodation and travel opportunities
-                  around {destination.name}, Ethiopia.
+                <p className="mb-5 flex-1 text-sm leading-relaxed text-gray-600">
+                  Discover accommodation and travel opportunities around{" "}
+                  {destination.name}, Ethiopia.
                 </p>
 
-                <button
-                  onClick={() => exploreDestination(destination.name)}
-                  className="mt-auto rounded-lg bg-blue-600 px-4 py-2.5 font-semibold text-white hover:bg-blue-700"
-                >
-                  Explore Destination
-                </button>
-              </article>
+                <span className="font-semibold text-blue-700 group-hover:text-blue-900">
+                  Explore Destination →
+                </span>
+              </button>
             ))}
           </div>
         ) : (
-          <div className="rounded-xl bg-white p-10 text-center shadow-sm">
+          <div className="rounded-xl border border-blue-100 bg-white p-10 text-center shadow-sm">
             <h3 className="mb-2 text-xl font-bold text-gray-900">
               No destinations found
             </h3>
+
             <p className="text-gray-600">
               Try another destination name or category.
             </p>
+
+            <button
+              onClick={() => {
+                setSearch("");
+                setSelectedCategory("All Destinations");
+              }}
+              className="mt-5 rounded-lg bg-blue-700 px-5 py-2.5 font-semibold text-white transition hover:bg-blue-800"
+            >
+              Show All Destinations
+            </button>
           </div>
         )}
       </section>
 
-      <section className="bg-white px-6 py-14">
-        <div className="mx-auto max-w-7xl">
-          <h2 className="mb-3 text-3xl font-bold text-gray-900">
-            Explore Services in Ethiopia
-          </h2>
-
-          <p className="mb-8 text-gray-600">
-            Hotels. Homes. Cars. Transfers.
-          </p>
-
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {services.map((service) => (
-              <article
-                key={service.name}
-                className="rounded-xl border border-gray-200 p-6 shadow-sm"
-              >
-                <h3 className="mb-2 text-xl font-bold text-gray-900">
-                  {service.name}
-                </h3>
-
-                <p className="mb-5 text-gray-600">
-                  {service.description}
-                </p>
-
-                <button
-                  onClick={() =>
-                    router.push(`${service.path}?country=Ethiopia`)
-                  }
-                  className="font-semibold text-blue-600 hover:text-blue-800"
-                >
-                  Explore →
-                </button>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="px-6 py-14 text-center">
-        <h2 className="mb-4 text-3xl font-bold text-gray-900">
+      {/* Closing Section */}
+      <section className="bg-blue-950 px-6 py-16 text-center text-white">
+        <h2 className="mb-4 text-3xl font-bold">
           Discover. Compare. Stay.
         </h2>
 
-        <p className="mb-6 text-gray-600">
+        <p className="mx-auto mb-7 max-w-xl text-blue-100">
           Your journey across Ethiopia starts with Rate-It East Africa.
         </p>
 
-        <button
-          onClick={() => router.push("/")}
-          className="rounded-lg bg-blue-600 px-8 py-3 font-semibold text-white hover:bg-blue-700"
+        <Link
+          href="/"
+          className="inline-block rounded-lg bg-white px-8 py-3 font-semibold text-blue-950 transition hover:bg-blue-100"
         >
           Back to Home
-        </button>
+        </Link>
       </section>
     </main>
   );
