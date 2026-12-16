@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 type Property = {
   id: string;
+  user_id?: string | null;
   title?: string;
   name?: string;
   property_name?: string;
@@ -156,6 +158,12 @@ export default function PropertyDetailsPage() {
   const [reviewsLoading, setReviewsLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [currentUserId, setCurrentUserId] = useState("");
+  const [messageText, setMessageText] = useState("");
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [messageError, setMessageError] = useState("");
+  const [messageSuccess, setMessageSuccess] = useState(false);
+
   useEffect(() => {
     async function loadProperty() {
       setLoading(true);
@@ -175,6 +183,9 @@ export default function PropertyDetailsPage() {
       }
 
       setProperty(data as Property);
+
+      const { data: userData } = await supabase.auth.getUser();
+      setCurrentUserId(userData.user?.id || "");
 
       const { data: photoData } = await supabase
         .from("property_photos")
@@ -204,6 +215,62 @@ export default function PropertyDetailsPage() {
 
     loadProperty();
   }, [propertyId]);
+
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessageError("");
+    setMessageSuccess(false);
+
+    const text = messageText.trim();
+
+    if (!text) {
+      setMessageError("Please enter a message.");
+      return;
+    }
+
+    if (!currentUserId) {
+      router.push("/login");
+      return;
+    }
+
+    if (!property?.user_id) {
+      setMessageError(
+        "The property provider's account could not be identified. Please contact support."
+      );
+      return;
+    }
+
+    if (currentUserId === property.user_id) {
+      setMessageError("You cannot message yourself about your own property.");
+      return;
+    }
+
+    setSendingMessage(true);
+
+    const conversationId = crypto.randomUUID();
+
+    const { error: insertError } = await supabase
+      .from("messages")
+      .insert({
+        conversation_id: conversationId,
+        sender_id: currentUserId,
+        receiver_id: property.user_id,
+        service_type: "property_rental",
+        service_id: String(property.id),
+        message: text,
+      });
+
+    setSendingMessage(false);
+
+    if (insertError) {
+      console.error("Property message error:", insertError);
+      setMessageError("Your message could not be sent. Please try again.");
+      return;
+    }
+
+    setMessageText("");
+    setMessageSuccess(true);
+  }
 
   const propertyName =
     property?.name ||
@@ -258,6 +325,9 @@ export default function PropertyDetailsPage() {
     : typeof property.amenities === "string"
       ? property.amenities.split(",").map((item) => item.trim())
       : [];
+
+  const isOwnProperty =
+    Boolean(currentUserId) && currentUserId === property.user_id;
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -397,6 +467,61 @@ export default function PropertyDetailsPage() {
             </p>
           </aside>
         </div>
+
+        <section className="mt-9 bg-white rounded-xl border p-6 sm:p-8">
+          <h2 className="text-2xl font-bold mb-2">Message Provider</h2>
+          <p className="text-gray-600 mb-5">
+            Have a question about this property? Send the provider a message.
+          </p>
+
+          {isOwnProperty ? (
+            <p className="text-gray-600">
+              This is your property listing.
+            </p>
+          ) : messageSuccess ? (
+            <div className="rounded-lg bg-green-50 border border-green-200 p-4">
+              <p className="font-semibold text-green-800">
+                Your message has been sent successfully.
+              </p>
+              <a
+                href="/customer/messages"
+                className="inline-block mt-3 text-blue-700 font-semibold underline"
+              >
+                Open your messages
+              </a>
+            </div>
+          ) : (
+            <form onSubmit={sendMessage} className="space-y-4">
+              <textarea
+                value={messageText}
+                onChange={(event) => setMessageText(event.target.value)}
+                placeholder="Write your message to the property provider..."
+                rows={4}
+                maxLength={3000}
+                required
+                className="w-full border rounded-lg p-4 outline-none focus:ring-2 focus:ring-blue-500"
+              />
+
+              {messageError && (
+                <p className="text-sm text-red-600">{messageError}</p>
+              )}
+
+              <button
+                type="submit"
+                disabled={sendingMessage}
+                className="bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white font-semibold px-6 py-3 rounded-lg"
+              >
+                {sendingMessage ? "Sending..." : "Send Message"}
+              </button>
+
+              {!currentUserId && (
+                <p className="text-sm text-gray-500">
+                  You will be asked to sign in before sending your message.
+                </p>
+              )}
+            </form>
+          )}
+        </section>
 
         <section className="mt-9 bg-white rounded-xl border p-6 sm:p-8">
           <h2 className="text-2xl font-bold">Customer Reviews</h2>
