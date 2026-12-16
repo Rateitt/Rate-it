@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 
@@ -39,6 +38,9 @@ export default function HotelsPage() {
   const [photos, setPhotos] = useState<HotelPhoto[]>([]);
   const [reviews, setReviews] = useState<HotelReview[]>([]);
   const [featuredHotelIds, setFeaturedHotelIds] = useState<number[]>([]);
+  const [savedHotelIds, setSavedHotelIds] = useState<string[]>([]);
+  const [savingHotelIds, setSavingHotelIds] = useState<string[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [country, setCountry] = useState("");
@@ -59,6 +61,9 @@ export default function HotelsPage() {
           { data: photosData, error: photosError },
           { data: reviewsData, error: reviewsError },
           premiumResponse,
+          {
+            data: { user },
+          },
         ] = await Promise.all([
           supabase
             .from("hotels")
@@ -80,6 +85,8 @@ export default function HotelsPage() {
           fetch("/api/premium/featured-hotels", {
             cache: "no-store",
           }),
+
+          supabase.auth.getUser(),
         ]);
 
         if (hotelsError) throw hotelsError;
@@ -110,6 +117,24 @@ export default function HotelsPage() {
         setHotels(uniqueHotels);
         setPhotos((photosData || []) as HotelPhoto[]);
 
+        if (user) {
+          setCurrentUserId(user.id);
+
+          const { data: savedItems, error: savedError } = await supabase
+            .from("saved_items")
+            .select("service_id")
+            .eq("user_id", user.id)
+            .eq("service_type", "hotel");
+
+          if (savedError) {
+            console.error("Could not load saved hotels:", savedError);
+          } else {
+            setSavedHotelIds(
+              (savedItems || []).map((item) => String(item.service_id))
+            );
+          }
+        }
+
         if (premiumResponse.ok) {
           const premiumData = await premiumResponse.json();
 
@@ -131,6 +156,66 @@ export default function HotelsPage() {
 
     loadCatalogData();
   }, []);
+
+  async function toggleSavedHotel(hotelId: number) {
+    const id = String(hotelId);
+
+    if (savingHotelIds.includes(id)) return;
+
+    setSavingHotelIds((current) => [...current, id]);
+
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+
+      if (!user) {
+        window.location.href = "/login";
+        return;
+      }
+
+      setCurrentUserId(user.id);
+
+      const isSaved = savedHotelIds.includes(id);
+
+      if (isSaved) {
+        const { error } = await supabase
+          .from("saved_items")
+          .delete()
+          .eq("user_id", user.id)
+          .eq("service_type", "hotel")
+          .eq("service_id", id);
+
+        if (error) throw error;
+
+        setSavedHotelIds((current) =>
+          current.filter((savedId) => savedId !== id)
+        );
+      } else {
+        const { error } = await supabase
+          .from("saved_items")
+          .insert({
+            user_id: user.id,
+            service_type: "hotel",
+            service_id: id,
+          });
+
+        if (error) throw error;
+
+        setSavedHotelIds((current) => [...current, id]);
+      }
+    } catch (error: any) {
+      console.error("Could not update saved hotel:", error);
+      alert(error.message || "Could not update your saved hotels. Please try again.");
+    } finally {
+      setSavingHotelIds((current) =>
+        current.filter((savedId) => savedId !== id)
+      );
+    }
+  }
 
   const searchText = search.trim().toLowerCase();
   const selectedCountry = country.trim().toLowerCase();
@@ -257,16 +342,29 @@ export default function HotelsPage() {
           Rate-It
         </Link>
 
-        <Link
-          href="/login"
-          style={{
-            textDecoration: "none",
-            color: "#333",
-            padding: "10px 15px",
-          }}
-        >
-          Sign In
-        </Link>
+        <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
+          <Link
+            href="/customer/dashboard"
+            style={{
+              textDecoration: "none",
+              color: "#333",
+              fontWeight: 600,
+            }}
+          >
+            My Account
+          </Link>
+
+          <Link
+            href="/login"
+            style={{
+              textDecoration: "none",
+              color: "#333",
+              padding: "10px 15px",
+            }}
+          >
+            Sign In
+          </Link>
+        </div>
       </header>
 
       <section
@@ -422,6 +520,8 @@ export default function HotelsPage() {
           >
             {filteredHotels.map((hotel) => {
               const isPremium = featuredHotelIds.includes(hotel.id);
+              const isSaved = savedHotelIds.includes(String(hotel.id));
+              const isSaving = savingHotelIds.includes(String(hotel.id));
 
               const isVerified =
                 (hotel.verification_status || "")
@@ -480,6 +580,40 @@ export default function HotelsPage() {
                         PREMIUM
                       </span>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => toggleSavedHotel(hotel.id)}
+                      disabled={isSaving}
+                      aria-label={
+                        isSaved
+                          ? `Remove ${hotel.hotel_name} from saved hotels`
+                          : `Save ${hotel.hotel_name}`
+                      }
+                      title={
+                        isSaved ? "Remove from Saved" : "Save for later"
+                      }
+                      style={{
+                        position: "absolute",
+                        top: "10px",
+                        right: "10px",
+                        width: "42px",
+                        height: "42px",
+                        borderRadius: "50%",
+                        border: "none",
+                        background: "#fff",
+                        color: isSaved ? "#e11d48" : "#333",
+                        fontSize: "25px",
+                        cursor: isSaving ? "wait" : "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+                        opacity: isSaving ? 0.6 : 1,
+                      }}
+                    >
+                      {isSaved ? "♥" : "♡"}
+                    </button>
                   </div>
 
                   <div
@@ -530,14 +664,6 @@ export default function HotelsPage() {
                             viewBox="0 0 24 24"
                             width="16"
                             height="16"
-                            style={{
-                              width: "16px",
-                              height: "16px",
-                              minWidth: "16px",
-                              minHeight: "16px",
-                              display: "block",
-                              flexShrink: 0,
-                            }}
                             aria-hidden="true"
                           >
                             <path
