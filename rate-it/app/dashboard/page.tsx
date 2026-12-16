@@ -420,6 +420,13 @@ export default function CustomerDashboardPage() {
             </button>
 
             <button
+              onClick={() => router.push("/customer/messages")}
+              style={styles.notificationButton}
+            >
+              ✉ Messages
+            </button>
+
+            <button
               onClick={() =>
                 document.getElementById("notifications")?.scrollIntoView({
                   behavior: "smooth",
