@@ -49,31 +49,17 @@ export default function CustomerMessagesPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
-  const loadMessages = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      router.replace("/login");
-      return;
-    }
-
-    setUserId(user.id);
-
+  const loadMessages = useCallback(async (currentUserId: string) => {
     const { data, error: messageError } = await supabase
       .from("messages")
       .select("*")
-      .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
+      .or(
+        `sender_id.eq.${currentUserId},receiver_id.eq.${currentUserId}`
+      )
       .order("created_at", { ascending: true });
 
     if (messageError) {
       setError(messageError.message);
-      setLoading(false);
       return;
     }
 
@@ -84,7 +70,9 @@ export default function CustomerMessagesPage() {
 
     for (const item of allMessages) {
       const otherUserId =
-        item.sender_id === user.id ? item.receiver_id : item.sender_id;
+        item.sender_id === currentUserId
+          ? item.receiver_id
+          : item.sender_id;
 
       const existing = grouped.get(item.conversation_id);
 
@@ -96,12 +84,15 @@ export default function CustomerMessagesPage() {
           serviceId: item.service_id,
           latestMessage: item,
           unreadCount:
-            item.receiver_id === user.id && !item.is_read ? 1 : 0,
+            item.receiver_id === currentUserId && !item.is_read ? 1 : 0,
         });
       } else {
         existing.latestMessage = item;
 
-        if (item.receiver_id === user.id && !item.is_read) {
+        if (
+          item.receiver_id === currentUserId &&
+          !item.is_read
+        ) {
           existing.unreadCount += 1;
         }
       }
@@ -115,16 +106,72 @@ export default function CustomerMessagesPage() {
 
     setConversations(list);
 
-    if (selected && !grouped.has(selected)) {
-      setSelected(null);
+    setSelected((current) => {
+      if (current && !grouped.has(current)) {
+        return null;
+      }
+
+      return current;
+    });
+  }, []);
+
+  // Load the customer's account and messages.
+  useEffect(() => {
+    let active = true;
+
+    async function initialize() {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (authError || !user) {
+        router.replace("/login");
+        return;
+      }
+
+      setUserId(user.id);
+
+      await loadMessages(user.id);
+
+      if (active) {
+        setLoading(false);
+      }
     }
 
-    setLoading(false);
-  }, [router, selected]);
+    void initialize();
 
+    return () => {
+      active = false;
+    };
+  }, [router, loadMessages]);
+
+  // Automatically receive provider replies.
   useEffect(() => {
-    void loadMessages();
-  }, [loadMessages]);
+    if (!userId) return;
+
+    const channel = supabase
+      .channel(`customer-messages-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `receiver_id=eq.${userId}`,
+        },
+        () => {
+          void loadMessages(userId);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, loadMessages]);
 
   const selectedConversation = conversations.find(
     (conversation) => conversation.id === selected
@@ -160,13 +207,17 @@ export default function CustomerMessagesPage() {
 
       setMessages((current) =>
         current.map((item) =>
-          unreadIds.includes(item.id) ? { ...item, is_read: true } : item
+          unreadIds.includes(item.id)
+            ? { ...item, is_read: true }
+            : item
         )
       );
 
       setConversations((current) =>
         current.map((item) =>
-          item.id === conversation.id ? { ...item, unreadCount: 0 } : item
+          item.id === conversation.id
+            ? { ...item, unreadCount: 0 }
+            : item
         )
       );
     }
@@ -194,7 +245,7 @@ export default function CustomerMessagesPage() {
     }
 
     setReply("");
-    await loadMessages();
+    await loadMessages(userId);
     setSending(false);
   }
 
@@ -211,7 +262,9 @@ export default function CustomerMessagesPage() {
       <div className="max-w-6xl mx-auto">
         <header className="flex flex-wrap justify-between items-center gap-4 mb-6">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Messages</h1>
+            <h1 className="text-3xl font-bold text-gray-900">
+              Messages
+            </h1>
             <p className="text-gray-500 mt-1">
               Your conversations with Rate-It providers.
             </p>
@@ -296,6 +349,7 @@ export default function CustomerMessagesPage() {
                     {serviceNames[selectedConversation.serviceType] ||
                       selectedConversation.serviceType}
                   </h2>
+
                   <p className="text-sm text-gray-500">
                     Service ID: {selectedConversation.serviceId}
                   </p>
@@ -322,6 +376,7 @@ export default function CustomerMessagesPage() {
                           <p className="whitespace-pre-wrap break-words">
                             {item.message}
                           </p>
+
                           <p
                             className={`text-xs mt-2 ${
                               mine ? "text-blue-100" : "text-gray-400"
