@@ -6,6 +6,7 @@ import { supabase } from "../../../lib/supabase";
 
 type Hotel = {
   id: number;
+  user_id: string | null;
   hotel_name: string;
   location: string | null;
   description: string | null;
@@ -47,6 +48,12 @@ export default function HotelDetailsPage() {
   const [roomErrorMessage, setRoomErrorMessage] = useState("");
   const [previousCountry, setPreviousCountry] = useState("");
 
+  const [messageText, setMessageText] = useState("");
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [messageError, setMessageError] = useState("");
+  const [messageSuccess, setMessageSuccess] = useState(false);
+  const [loggedInUserId, setLoggedInUserId] = useState("");
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setPreviousCountry(params.get("country") || "");
@@ -77,7 +84,7 @@ export default function HotelDetailsPage() {
         const { data: hotelData, error: hotelError } = await supabase
           .from("hotels")
           .select(
-            "id, hotel_name, location, description, country, verification_status"
+            "id, user_id, hotel_name, location, description, country, verification_status"
           )
           .eq("id", numericHotelId)
           .maybeSingle();
@@ -145,6 +152,15 @@ export default function HotelDetailsPage() {
         }
 
         setReviewsLoading(false);
+
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
+        if (user) {
+          setLoggedInUserId(user.id);
+        }
+
         setLoading(false);
       } catch (error) {
         console.error("Unexpected error:", error);
@@ -157,6 +173,71 @@ export default function HotelDetailsPage() {
 
     loadHotel();
   }, []);
+
+  async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    setMessageError("");
+    setMessageSuccess(false);
+
+    if (!messageText.trim()) {
+      setMessageError("Please enter a message.");
+      return;
+    }
+
+    if (!hotel?.user_id) {
+      setMessageError("The hotel provider account could not be identified.");
+      return;
+    }
+
+    setSendingMessage(true);
+
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !user) {
+        setMessageError("Please sign in before messaging this provider.");
+        setSendingMessage(false);
+        return;
+      }
+
+      if (user.id === hotel.user_id) {
+        setMessageError("You cannot message your own hotel.");
+        setSendingMessage(false);
+        return;
+      }
+
+      const conversationId = crypto.randomUUID();
+
+      const { error: insertError } = await supabase
+        .from("messages")
+        .insert({
+          conversation_id: conversationId,
+          sender_id: user.id,
+          receiver_id: hotel.user_id,
+          service_type: "hotel",
+          service_id: String(hotel.id),
+          message: messageText.trim(),
+        });
+
+      if (insertError) {
+        setMessageError(insertError.message);
+        setSendingMessage(false);
+        return;
+      }
+
+      setMessageText("");
+      setMessageSuccess(true);
+      setSendingMessage(false);
+    } catch (error) {
+      console.error("Message sending error:", error);
+      setMessageError("Something went wrong while sending your message.");
+      setSendingMessage(false);
+    }
+  }
 
   const averageRating =
     reviews.length > 0
@@ -281,6 +362,67 @@ export default function HotelDetailsPage() {
             <p className="mt-3 whitespace-pre-wrap leading-7 text-gray-600">
               {hotel.description || "Discover this hotel on Rate-It."}
             </p>
+
+            <div className="mt-8 rounded-xl border border-blue-100 bg-blue-50 p-6">
+              <h2 className="text-xl font-bold">Contact the hotel</h2>
+              <p className="mt-2 text-gray-700">
+                Have a question about this hotel? Send a message directly to
+                the provider.
+              </p>
+
+              {!loggedInUserId ? (
+                <div className="mt-5">
+                  <Link
+                    href="/login"
+                    className="inline-block rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800"
+                  >
+                    Sign in to message provider
+                  </Link>
+                </div>
+              ) : loggedInUserId === hotel.user_id ? (
+                <p className="mt-5 font-medium text-gray-700">
+                  This is your hotel listing.
+                </p>
+              ) : (
+                <form onSubmit={sendMessage} className="mt-5 space-y-4">
+                  <textarea
+                    value={messageText}
+                    onChange={(event) => setMessageText(event.target.value)}
+                    placeholder="Write your message to the hotel provider..."
+                    rows={4}
+                    maxLength={3000}
+                    required
+                    className="w-full rounded-lg border border-gray-300 bg-white p-4 outline-none focus:border-blue-600"
+                  />
+
+                  {messageError && (
+                    <p className="text-sm font-medium text-red-700">
+                      {messageError}
+                    </p>
+                  )}
+
+                  {messageSuccess && (
+                    <div className="rounded-lg bg-green-100 p-4 text-green-800">
+                      Your message has been sent successfully.
+                      <Link
+                        href="/customer/messages"
+                        className="ml-2 font-bold underline"
+                      >
+                        View Messages
+                      </Link>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={sendingMessage}
+                    className="rounded-lg bg-blue-700 px-6 py-3 font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-gray-400"
+                  >
+                    {sendingMessage ? "Sending..." : "Message Provider"}
+                  </button>
+                </form>
+              )}
+            </div>
           </div>
         </div>
 
