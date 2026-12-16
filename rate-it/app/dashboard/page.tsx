@@ -72,6 +72,7 @@ export default function CustomerDashboardPage() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
   const [notifications, setNotifications] = useState<CustomerNotification[]>([]);
+  const [unreadMessageCount, setUnreadMessageCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
@@ -139,6 +140,11 @@ export default function CustomerDashboardPage() {
           .select("*")
           .eq("customer_id", user.id)
           .order("created_at", { ascending: false }),
+        supabase
+          .from("messages")
+          .select("id", { count: "exact", head: true })
+          .eq("receiver_id", user.id)
+          .eq("is_read", false),
       ]);
 
       const [
@@ -149,6 +155,7 @@ export default function CustomerDashboardPage() {
         reviewResult,
         rewardResult,
         notificationResult,
+        unreadMessageResult,
       ] = results;
 
       const errors = results
@@ -226,6 +233,7 @@ export default function CustomerDashboardPage() {
       setNotifications(
         (notificationResult.data || []) as CustomerNotification[]
       );
+      setUnreadMessageCount(unreadMessageResult.count || 0);
     } catch (err: any) {
       setError(err.message || "Unable to load your customer dashboard.");
     } finally {
@@ -424,6 +432,11 @@ export default function CustomerDashboardPage() {
               style={styles.notificationButton}
             >
               ✉ Messages
+              {unreadMessageCount > 0 && (
+                <span style={styles.notificationCount}>
+                  {unreadMessageCount}
+                </span>
+              )}
             </button>
 
             <button
