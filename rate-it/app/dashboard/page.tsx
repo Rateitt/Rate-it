@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
 type Customer = {
-  id: string | number;
+  id: string;
   full_name: string | null;
   email: string | null;
   phone: string | null;
@@ -41,7 +42,7 @@ type LoyaltyReward = {
 
 type CustomerNotification = {
   id: string;
-  booking_id: string;
+  booking_id: string | null;
   service_type: string;
   notification_type: string;
   title: string;
@@ -49,6 +50,19 @@ type CustomerNotification = {
   is_read: boolean;
   created_at: string;
 };
+
+function getServiceName(
+  item: Record<string, unknown>,
+  fields: string[]
+): string | null {
+  for (const field of fields) {
+    const value = item[field];
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+  }
+  return null;
+}
 
 export default function CustomerDashboardPage() {
   const router = useRouter();
@@ -67,160 +81,161 @@ export default function CustomerDashboardPage() {
   const [message, setMessage] = useState("");
   const [markingRead, setMarkingRead] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadCustomer();
-  }, [router]);
-
-  function getServiceName(item: any, possibleFields: string[]): string | null {
-    for (const field of possibleFields) {
-      const value = item?.[field];
-
-      if (typeof value === "string" && value.trim()) {
-        return value.trim();
-      }
-    }
-
-    return null;
-  }
-
-  async function loadCustomer() {
+  const loadCustomer = useCallback(async () => {
     setLoading(true);
     setError("");
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-    if (!user) {
-      router.replace("/login");
-      return;
-    }
+      if (authError) throw authError;
 
-    const { data: profile } = await supabase
-      .from("customers")
-      .select("id, full_name, email, phone")
-      .eq("email", user.email)
-      .maybeSingle();
-
-    setCustomer(
-      profile || {
-        id: user.id,
-        full_name: user.user_metadata?.full_name || "Customer",
-        email: user.email || "",
-        phone: user.user_metadata?.phone || null,
+      if (!user) {
+        router.replace("/login");
+        return;
       }
-    );
 
-    const [
-      hotelResult,
-      propertyResult,
-      vehicleResult,
-      transferResult,
-      reviewResult,
-      rewardResult,
-      notificationResult,
-    ] = await Promise.all([
-      supabase.from("bookings").select("*").eq("customer_id", user.id),
+      let profile: Customer | null = null;
 
-      supabase.from("property_bookings").select("*").eq("customer_user_id", user.id),
+      if (user.email) {
+        const { data, error: profileError } = await supabase
+          .from("customers")
+          .select("id, full_name, email, phone")
+          .eq("email", user.email)
+          .maybeSingle();
 
-      supabase.from("vehicle_bookings").select("*").eq("customer_user_id", user.id),
+        if (profileError) {
+          console.error("Customer profile:", profileError.message);
+        } else {
+          profile = data as Customer | null;
+        }
+      }
 
-      supabase.from("transfer_bookings").select("*").eq("customer_user_id", user.id),
+      setCustomer(
+        profile || {
+          id: user.id,
+          full_name: user.user_metadata?.full_name || "Customer",
+          email: user.email || null,
+          phone: user.user_metadata?.phone || null,
+        }
+      );
 
-      supabase.from("reviews").select("*").eq("customer_id", user.id),
+      const results = await Promise.all([
+        supabase.from("bookings").select("*").eq("customer_id", user.id),
+        supabase.from("property_bookings").select("*").eq("customer_user_id", user.id),
+        supabase.from("vehicle_bookings").select("*").eq("customer_user_id", user.id),
+        supabase.from("transfer_bookings").select("*").eq("customer_user_id", user.id),
+        supabase.from("reviews").select("*").eq("customer_id", user.id),
+        supabase
+          .from("loyalty_rewards")
+          .select("*")
+          .eq("customer_id", user.id)
+          .order("milestone_bookings", { ascending: true }),
+        supabase
+          .from("customer_notifications")
+          .select("*")
+          .eq("customer_id", user.id)
+          .order("created_at", { ascending: false }),
+      ]);
 
-      supabase
-        .from("loyalty_rewards")
-        .select("*")
-        .eq("customer_id", user.id)
-        .order("milestone_bookings", { ascending: true }),
+      const [
+        hotelResult,
+        propertyResult,
+        vehicleResult,
+        transferResult,
+        reviewResult,
+        rewardResult,
+        notificationResult,
+      ] = results;
 
-      supabase
-        .from("customer_notifications")
-        .select("*")
-        .eq("customer_id", user.id)
-        .order("created_at", { ascending: false }),
-    ]);
+      const errors = results
+        .map((result) => result.error?.message)
+        .filter(Boolean);
 
-    const errors = [
-      hotelResult.error,
-      propertyResult.error,
-      vehicleResult.error,
-      transferResult.error,
-      reviewResult.error,
-      rewardResult.error,
-      notificationResult.error,
-    ].filter(Boolean);
+      if (errors.length) {
+        setError(errors.join(" | "));
+      }
 
-    if (errors.length) {
-      setError(errors.map((item) => item!.message).join(" | "));
+      const hotelBookings: Booking[] = (hotelResult.data || []).map((item: any) => ({
+        id: item.id,
+        serviceType: "hotel",
+        status: item.status || "pending",
+        serviceId: item.hotel_id != null ? String(item.hotel_id) : null,
+        serviceName: getServiceName(item, [
+          "hotel_name",
+          "service_name",
+          "name",
+        ]),
+      }));
+
+      const propertyBookings: Booking[] = (propertyResult.data || []).map((item: any) => ({
+        id: item.id,
+        serviceType: "property_rental",
+        status: item.status || "pending",
+        serviceId: item.property_id != null ? String(item.property_id) : null,
+        serviceName: getServiceName(item, [
+          "property_name",
+          "property_title",
+          "service_name",
+          "title",
+        ]),
+      }));
+
+      const vehicleBookings: Booking[] = (vehicleResult.data || []).map((item: any) => ({
+        id: item.id,
+        serviceType: "car_rental",
+        status: item.status || "pending",
+        serviceId: item.vehicle_id != null ? String(item.vehicle_id) : null,
+        serviceName: getServiceName(item, [
+          "vehicle_name",
+          "car_name",
+          "service_name",
+          "name",
+          "title",
+        ]),
+      }));
+
+      const transferBookings: Booking[] = (transferResult.data || []).map((item: any) => ({
+        id: item.id,
+        serviceType: "airport_transfer",
+        status: item.status || "pending",
+        serviceId:
+          item.transfer_service_id != null
+            ? String(item.transfer_service_id)
+            : null,
+        serviceName: getServiceName(item, [
+          "transfer_service_name",
+          "service_name",
+          "name",
+          "title",
+        ]),
+      }));
+
+      setBookings([
+        ...hotelBookings,
+        ...propertyBookings,
+        ...vehicleBookings,
+        ...transferBookings,
+      ]);
+
+      setReviews((reviewResult.data || []) as Review[]);
+      setRewards((rewardResult.data || []) as LoyaltyReward[]);
+      setNotifications(
+        (notificationResult.data || []) as CustomerNotification[]
+      );
+    } catch (err: any) {
+      setError(err.message || "Unable to load your customer dashboard.");
+    } finally {
+      setLoading(false);
     }
+  }, [router]);
 
-    const hotelBookings: Booking[] = (hotelResult.data || []).map((item: any) => ({
-      id: item.id,
-      serviceType: "hotel",
-      status: item.status || "pending",
-      serviceId: item.hotel_id != null ? String(item.hotel_id) : null,
-      serviceName: getServiceName(item, ["hotel_name", "service_name", "name"]),
-    }));
-
-    const propertyBookings: Booking[] = (propertyResult.data || []).map((item: any) => ({
-      id: item.id,
-      serviceType: "property_rental",
-      status: item.status || "pending",
-      serviceId: item.property_id != null ? String(item.property_id) : null,
-      serviceName: getServiceName(item, [
-        "property_name",
-        "property_title",
-        "service_name",
-        "title",
-      ]),
-    }));
-
-    const vehicleBookings: Booking[] = (vehicleResult.data || []).map((item: any) => ({
-      id: item.id,
-      serviceType: "car_rental",
-      status: item.status || "pending",
-      serviceId: item.vehicle_id != null ? String(item.vehicle_id) : null,
-      serviceName: getServiceName(item, [
-        "vehicle_name",
-        "car_name",
-        "service_name",
-        "name",
-        "title",
-      ]),
-    }));
-
-    const transferBookings: Booking[] = (transferResult.data || []).map((item: any) => ({
-      id: item.id,
-      serviceType: "airport_transfer",
-      status: item.status || "pending",
-      serviceId:
-        item.transfer_service_id != null
-          ? String(item.transfer_service_id)
-          : null,
-      serviceName: getServiceName(item, [
-        "transfer_service_name",
-        "service_name",
-        "name",
-        "title",
-      ]),
-    }));
-
-    setBookings([
-      ...hotelBookings,
-      ...propertyBookings,
-      ...vehicleBookings,
-      ...transferBookings,
-    ]);
-
-    setReviews((reviewResult.data || []) as Review[]);
-    setRewards((rewardResult.data || []) as LoyaltyReward[]);
-    setNotifications((notificationResult.data || []) as CustomerNotification[]);
-
-    setLoading(false);
-  }
+  useEffect(() => {
+    void loadCustomer();
+  }, [loadCustomer]);
 
   function serviceName(type: string) {
     const names: Record<string, string> = {
@@ -229,7 +244,6 @@ export default function CustomerDashboardPage() {
       car_rental: "Car Rental",
       airport_transfer: "Airport Transfer",
     };
-
     return names[type] || type;
   }
 
@@ -271,7 +285,7 @@ export default function CustomerDashboardPage() {
       .filter((item) => !item.is_read)
       .map((item) => item.id);
 
-    if (unreadIds.length === 0) return;
+    if (!unreadIds.length) return;
 
     setMarkingRead("all");
 
@@ -342,7 +356,7 @@ export default function CustomerDashboardPage() {
       return;
     }
 
-    const { error: reviewError } = await supabase.from("reviews").insert({
+    const { error } = await supabase.from("reviews").insert({
       booking_id: String(selectedBooking.id),
       customer_id: user.id,
       service_type: selectedBooking.serviceType,
@@ -353,14 +367,13 @@ export default function CustomerDashboardPage() {
       status: "pending",
     });
 
-    if (reviewError) {
-      setMessage(reviewError.message);
+    if (error) {
+      setMessage(error.message);
       setSubmitting(false);
       return;
     }
 
     setMessage("Your review has been submitted for approval.");
-
     setSelectedBooking(null);
     setRating(5);
     setReviewText("");
@@ -395,12 +408,17 @@ export default function CustomerDashboardPage() {
         <header style={styles.header}>
           <div>
             <h1 style={{ margin: 0 }}>Rate-It</h1>
-            <p style={{ color: "#666", marginTop: "6px" }}>
-              Customer Dashboard
-            </p>
+            <p style={{ color: "#666", marginTop: 6 }}>Customer Dashboard</p>
           </div>
 
           <div style={styles.headerActions}>
+            <button
+              onClick={() => router.push("/customer/saved")}
+              style={styles.notificationButton}
+            >
+              ♡ Saved
+            </button>
+
             <button
               onClick={() =>
                 document.getElementById("notifications")?.scrollIntoView({
@@ -421,31 +439,22 @@ export default function CustomerDashboardPage() {
           </div>
         </header>
 
+        {error && <p style={styles.error}>{error}</p>}
+
         <section style={styles.welcome}>
           <h2>Welcome, {customer?.full_name || "Customer"}!</h2>
-
-          <p style={{ color: "#666" }}>
-            Your Rate-It account is ready.
-          </p>
-
-          <p>
-            <strong>Email:</strong> {customer?.email || "Not available"}
-          </p>
-
+          <p style={{ color: "#666" }}>Your Rate-It account is ready.</p>
+          <p><strong>Email:</strong> {customer?.email || "Not available"}</p>
           {customer?.phone && (
-            <p>
-              <strong>Phone:</strong> {customer.phone}
-            </p>
+            <p><strong>Phone:</strong> {customer.phone}</p>
           )}
         </section>
-
-        {/* CUSTOMER NOTIFICATIONS */}
 
         <section id="notifications" style={styles.section}>
           <div style={styles.notificationHeader}>
             <div>
-              <h2 style={{ marginBottom: "5px" }}>Notifications</h2>
-              <p style={styles.notificationSubtext}>
+              <h2>Notifications</h2>
+              <p style={styles.subtext}>
                 Updates about your bookings across Rate-It.
               </p>
             </div>
@@ -462,45 +471,30 @@ export default function CustomerDashboardPage() {
           </div>
 
           {notifications.length === 0 ? (
-            <div style={styles.notificationEmpty}>
-              <span style={{ fontSize: "28px" }}>🔔</span>
-              <p>You don't have any notifications yet.</p>
+            <div style={styles.empty}>
+              You don't have any notifications yet.
             </div>
           ) : (
             notifications.map((notification) => (
-              <article
-                key={notification.id}
-                style={{
-                  ...styles.notificationCard,
-                  background: notification.is_read ? "white" : "#eff6ff",
-                  borderColor: notification.is_read ? "#e5e7eb" : "#bfdbfe",
-                }}
-              >
-                <div style={styles.notificationContent}>
-                  <div style={styles.notificationTitleRow}>
-                    <strong>{notification.title}</strong>
-
-                    {!notification.is_read && (
-                      <span style={styles.unreadLabel}>NEW</span>
-                    )}
-                  </div>
-
-                  <p style={styles.notificationMessage}>
-                    {notification.message}
-                  </p>
-
-                  <p style={styles.notificationDate}>
+              <article key={notification.id} style={styles.notificationCard}>
+                <div style={{ flex: 1 }}>
+                  <strong>{notification.title}</strong>
+                  {!notification.is_read && (
+                    <span style={styles.unreadLabel}> NEW</span>
+                  )}
+                  <p>{notification.message}</p>
+                  <small style={styles.subtext}>
                     {serviceName(notification.service_type)} · Booking{" "}
-                    {notification.booking_id} ·{" "}
+                    {notification.booking_id || "N/A"} ·{" "}
                     {new Date(notification.created_at).toLocaleString()}
-                  </p>
+                  </small>
                 </div>
 
                 {!notification.is_read && (
                   <button
                     onClick={() => markNotificationRead(notification.id)}
                     disabled={markingRead === notification.id}
-                    style={styles.markReadButton}
+                    style={styles.markAllButton}
                   >
                     {markingRead === notification.id
                       ? "Updating..."
@@ -529,14 +523,12 @@ export default function CustomerDashboardPage() {
           </button>
         </div>
 
-        {/* RATE-IT LOYALTY REWARDS */}
-
         <section style={styles.loyaltySection}>
           <div style={styles.loyaltyHeader}>
             <div>
-              <p style={styles.loyaltyEyebrow}>RATE-IT REWARDS</p>
-              <h2 style={styles.loyaltyTitle}>Your Loyalty Rewards</h2>
-              <p style={styles.loyaltyDescription}>
+              <p style={styles.eyebrow}>RATE-IT REWARDS</p>
+              <h2>Your Loyalty Rewards</h2>
+              <p style={styles.subtext}>
                 Complete bookings across hotels, homes, cars and airport
                 transfers to earn discounts.
               </p>
@@ -548,116 +540,92 @@ export default function CustomerDashboardPage() {
             </div>
           </div>
 
-          <div style={styles.loyaltyStats}>
-            <div style={styles.loyaltyStat}>
+          <div style={styles.stats}>
+            <div style={styles.stat}>
               <strong>{completedBookings}</strong>
               <span>Completed bookings</span>
             </div>
-
-            <div style={styles.loyaltyStat}>
+            <div style={styles.stat}>
               <strong>{availableRewards.length}</strong>
               <span>Available vouchers</span>
             </div>
-
-            <div style={styles.loyaltyStat}>
+            <div style={styles.stat}>
               <strong>{nextMilestone}</strong>
               <span>Next milestone</span>
             </div>
           </div>
 
-          <div style={styles.progressArea}>
-            <div style={styles.progressLabels}>
-              <strong>Your progress</strong>
-              <span>{progress}/10 towards your next reward</span>
-            </div>
-
-            <div style={styles.progressTrack}>
-              <div
-                style={{
-                  ...styles.progressFill,
-                  width: `${progress * 10}%`,
-                }}
-              />
-            </div>
+          <p>
+            <strong>Your progress:</strong> {progress}/10 towards your next
+            reward
+          </p>
+          <div style={styles.progressTrack}>
+            <div
+              style={{
+                ...styles.progressFill,
+                width: `${progress * 10}%`,
+              }}
+            />
           </div>
 
           <div style={styles.rewardTiers}>
-            <div style={styles.rewardTier}>
-              <strong>5%</strong>
-              <span>10 bookings</span>
-            </div>
-
-            <div style={styles.rewardTier}>
-              <strong>7%</strong>
-              <span>20 bookings</span>
-            </div>
-
-            <div style={styles.rewardTier}>
-              <strong>10%</strong>
-              <span>30+ bookings</span>
-            </div>
+            <div style={styles.stat}><strong>5%</strong><span>10 bookings</span></div>
+            <div style={styles.stat}><strong>7%</strong><span>20 bookings</span></div>
+            <div style={styles.stat}><strong>10%</strong><span>30+ bookings</span></div>
           </div>
 
-          <div style={styles.voucherSection}>
-            <h3 style={styles.voucherHeading}>My Loyalty Vouchers</h3>
+          <h3>My Loyalty Vouchers</h3>
 
-            {availableRewards.length === 0 ? (
-              <div style={styles.noVoucher}>
-                <p style={{ margin: 0 }}>
-                  You don't have an available loyalty voucher yet.
+          {availableRewards.length === 0 ? (
+            <div style={styles.empty}>
+              <p>You don't have an available loyalty voucher yet.</p>
+              <p style={styles.subtext}>
+                {completedBookings < 10
+                  ? `Complete ${10 - completedBookings} more bookings to reach your first reward.`
+                  : `Your next reward milestone is ${nextMilestone} completed bookings.`}
+              </p>
+            </div>
+          ) : (
+            availableRewards.map((reward) => (
+              <article key={reward.id} style={styles.booking}>
+                <strong style={styles.voucherPercent}>
+                  {reward.discount_percent}% OFF
+                </strong>
+                <p>
+                  Earned after {reward.milestone_bookings} completed bookings
                 </p>
-                <p style={styles.voucherHint}>
-                  {completedBookings < 10
-                    ? `Complete ${10 - completedBookings} more bookings to reach your first reward.`
-                    : `Your next reward milestone is ${nextMilestone} completed bookings.`}
+                <p>
+                  Expires: {new Date(reward.expires_at).toLocaleDateString()}
                 </p>
-              </div>
-            ) : (
-              availableRewards.map((reward) => (
-                <article key={reward.id} style={styles.voucher}>
-                  <div>
-                    <strong style={styles.voucherPercent}>
-                      {reward.discount_percent}% OFF
-                    </strong>
-                    <p style={styles.voucherText}>
-                      Earned after {reward.milestone_bookings} completed bookings
-                    </p>
-                    <p style={styles.voucherExpiry}>
-                      Expires: {new Date(reward.expires_at).toLocaleDateString()}
-                    </p>
-                  </div>
-
-                  <span style={styles.availableLabel}>Available</span>
-                </article>
-              ))
-            )}
-          </div>
+                <strong>Available</strong>
+              </article>
+            ))
+          )}
 
           {redeemedRewards.length > 0 && (
-            <div style={styles.voucherSection}>
-              <h3 style={styles.voucherHeading}>Redeemed Vouchers</h3>
-
+            <>
+              <h3>Redeemed Vouchers</h3>
               {redeemedRewards.map((reward) => (
-                <p key={reward.id} style={styles.voucherHint}>
-                  {reward.discount_percent}% reward — {reward.milestone_bookings} bookings
+                <p key={reward.id}>
+                  {reward.discount_percent}% reward —{" "}
+                  {reward.milestone_bookings} bookings
                 </p>
               ))}
-            </div>
+            </>
           )}
 
           {expiredRewards.length > 0 && (
-            <div style={styles.voucherSection}>
-              <h3 style={styles.voucherHeading}>Expired Vouchers</h3>
-
+            <>
+              <h3>Expired Vouchers</h3>
               {expiredRewards.map((reward) => (
-                <p key={reward.id} style={styles.voucherHint}>
+                <p key={reward.id}>
                   {reward.discount_percent}% reward — Expired
                 </p>
               ))}
-            </div>
+            </>
           )}
 
-          <p style={styles.loyaltyNote}>
+          <p style={styles.subtext}>
             Only completed bookings count. Rewards cannot be combined with
             other promotions. Vouchers are valid for 90 days. Voucher
             redemption will be available once the discount payment system is
@@ -665,15 +633,11 @@ export default function CustomerDashboardPage() {
           </p>
         </section>
 
-        {/* EXISTING BOOKINGS */}
-
         <section id="my-bookings" style={styles.section}>
           <h2>My Bookings</h2>
 
-          {error && <p style={styles.error}>{error}</p>}
-
           {bookings.length === 0 ? (
-            <p style={styles.empty}>You don't have any bookings yet.</p>
+            <div style={styles.empty}>You don't have any bookings yet.</div>
           ) : (
             bookings.map((booking) => {
               const completed = booking.status.toLowerCase() === "completed";
@@ -684,22 +648,17 @@ export default function CustomerDashboardPage() {
                   key={`${booking.serviceType}-${booking.id}`}
                   style={styles.booking}
                 >
-                  <h3>
-                    {booking.serviceName || serviceName(booking.serviceType)}
-                  </h3>
-
-                  <p style={styles.detail}>
+                  <h3>{booking.serviceName || serviceName(booking.serviceType)}</h3>
+                  <p style={styles.subtext}>
                     Service category: {serviceName(booking.serviceType)}
                   </p>
-
-                  <p style={styles.detail}>Booking ID: {booking.id}</p>
-
-                  <p style={styles.detail}>
+                  <p>Booking ID: {booking.id}</p>
+                  <p>
                     Booking status: <strong>{booking.status}</strong>
                   </p>
 
                   {completed && reviewed && (
-                    <span style={styles.reviewed}>Review submitted</span>
+                    <span style={styles.success}>Review submitted</span>
                   )}
 
                   {completed && !reviewed && (
@@ -715,7 +674,7 @@ export default function CustomerDashboardPage() {
                   )}
 
                   {!completed && (
-                    <p style={styles.waiting}>
+                    <p style={styles.subtext}>
                       You can review this booking after the provider confirms
                       completion.
                     </p>
@@ -726,12 +685,9 @@ export default function CustomerDashboardPage() {
           )}
         </section>
 
-        {/* EXISTING REVIEW FORM */}
-
         {selectedBooking && (
           <section style={styles.reviewForm}>
             <h2>Rate Your Experience</h2>
-
             <p>
               {selectedBooking.serviceName || serviceName(selectedBooking.serviceType)}
               {" — Booking "}
@@ -739,7 +695,6 @@ export default function CustomerDashboardPage() {
             </p>
 
             <label style={styles.label}>Your Rating</label>
-
             <div style={styles.stars}>
               {[1, 2, 3, 4, 5].map((number) => (
                 <button
@@ -756,10 +711,9 @@ export default function CustomerDashboardPage() {
               ))}
             </div>
 
-            <p style={{ color: "#666" }}>{rating} out of 5 stars</p>
+            <p>{rating} out of 5 stars</p>
 
             <label style={styles.label}>Write Your Review</label>
-
             <textarea
               value={reviewText}
               onChange={(event) => setReviewText(event.target.value)}
@@ -794,13 +748,11 @@ export default function CustomerDashboardPage() {
           <p style={styles.success}>{message}</p>
         )}
 
-        {/* EXISTING REVIEWS */}
-
         <section style={styles.section}>
           <h2>My Reviews</h2>
 
           {reviews.length === 0 ? (
-            <p style={styles.empty}>You haven't submitted any reviews yet.</p>
+            <div style={styles.empty}>You haven't submitted any reviews yet.</div>
           ) : (
             reviews.map((review) => (
               <article
@@ -808,26 +760,12 @@ export default function CustomerDashboardPage() {
                 style={styles.booking}
               >
                 <h3>{review.service_name || serviceName(review.service_type)}</h3>
-
-                <p style={styles.detail}>
-                  Service category: {serviceName(review.service_type)}
-                </p>
-
-                <p style={styles.detail}>Booking ID: {review.booking_id}</p>
-
-                {review.service_id && (
-                  <p style={styles.detail}>Service ID: {review.service_id}</p>
-                )}
-
-                <p style={styles.detail}>Rating: {review.rating}/5</p>
-
-                <p style={styles.detail}>
-                  {review.review_text || "No written comment."}
-                </p>
-
-                <p style={styles.detail}>
-                  Review status: <strong>{review.status}</strong>
-                </p>
+                <p>Service category: {serviceName(review.service_type)}</p>
+                <p>Booking ID: {review.booking_id}</p>
+                {review.service_id && <p>Service ID: {review.service_id}</p>}
+                <p>Rating: {review.rating}/5</p>
+                <p>{review.review_text || "No written comment."}</p>
+                <p>Review status: <strong>{review.status}</strong></p>
               </article>
             ))
           )}
@@ -837,17 +775,14 @@ export default function CustomerDashboardPage() {
   );
 }
 
-const styles: Record<string, React.CSSProperties> = {
+const styles: Record<string, CSSProperties> = {
   page: {
     minHeight: "100vh",
     background: "#f5f7fa",
     padding: "30px 20px",
     color: "#111827",
   },
-  container: {
-    maxWidth: "1100px",
-    margin: "0 auto",
-  },
+  container: { maxWidth: 1100, margin: "0 auto" },
   center: {
     minHeight: "100vh",
     display: "flex",
@@ -859,159 +794,173 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: "space-between",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: "12px",
-    marginBottom: "30px",
+    gap: 12,
+    marginBottom: 30,
   },
   headerActions: {
     display: "flex",
     alignItems: "center",
-    gap: "10px",
+    gap: 10,
     flexWrap: "wrap",
   },
   notificationButton: {
     padding: "10px 14px",
     border: "1px solid #bfdbfe",
-    borderRadius: "8px",
+    borderRadius: 8,
     background: "#eff6ff",
     color: "#1d4ed8",
     cursor: "pointer",
     fontWeight: 600,
   },
   notificationCount: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: "7px",
-    minWidth: "20px",
-    height: "20px",
-    padding: "0 5px",
-    borderRadius: "20px",
+    marginLeft: 7,
+    padding: "3px 7px",
+    borderRadius: 20,
     background: "#dc2626",
     color: "white",
-    fontSize: "12px",
+    fontSize: 12,
   },
   logout: {
     padding: "10px 18px",
     border: "1px solid #ddd",
-    borderRadius: "8px",
+    borderRadius: 8,
     background: "white",
     cursor: "pointer",
   },
   welcome: {
     background: "white",
-    padding: "25px",
-    borderRadius: "14px",
-    marginBottom: "25px",
+    padding: 25,
+    borderRadius: 14,
+    marginBottom: 25,
   },
-  section: {
-    marginBottom: "35px",
-  },
+  section: { marginBottom: 35 },
   notificationHeader: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: "12px",
-    marginBottom: "15px",
+    gap: 12,
+    marginBottom: 15,
   },
-  notificationSubtext: {
-    color: "#666",
-    fontSize: "14px",
-    margin: 0,
-  },
+  subtext: { color: "#666", fontSize: 14, lineHeight: 1.6 },
   markAllButton: {
     padding: "9px 13px",
     border: "1px solid #ddd",
-    borderRadius: "8px",
+    borderRadius: 8,
     background: "white",
     cursor: "pointer",
     fontWeight: 600,
-  },
-  notificationEmpty: {
-    background: "white",
-    borderRadius: "12px",
-    padding: "25px",
-    textAlign: "center",
-    color: "#666",
   },
   notificationCard: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: "15px",
+    gap: 15,
     border: "1px solid #e5e7eb",
-    borderRadius: "12px",
-    padding: "17px",
-    marginBottom: "10px",
-  },
-  notificationContent: {
-    flex: 1,
-    minWidth: "200px",
-  },
-  notificationTitleRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-    flexWrap: "wrap",
+    borderRadius: 12,
+    padding: 17,
+    marginBottom: 10,
+    background: "white",
   },
   unreadLabel: {
     background: "#dbeafe",
     color: "#1d4ed8",
-    fontSize: "10px",
+    fontSize: 10,
     fontWeight: 800,
     padding: "4px 7px",
-    borderRadius: "20px",
-  },
-  notificationMessage: {
-    margin: "8px 0",
-    color: "#374151",
-    fontSize: "14px",
-  },
-  notificationDate: {
-    margin: 0,
-    color: "#777",
-    fontSize: "12px",
-  },
-  markReadButton: {
-    padding: "8px 12px",
-    background: "white",
-    border: "1px solid #d1d5db",
-    borderRadius: "7px",
-    cursor: "pointer",
-    fontSize: "12px",
+    borderRadius: 20,
   },
   cards: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-    gap: "20px",
-    marginBottom: "35px",
+    gap: 20,
+    marginBottom: 35,
   },
   card: {
     background: "white",
     border: "none",
-    borderRadius: "14px",
-    padding: "25px",
+    borderRadius: 14,
+    padding: 25,
     textAlign: "left",
     cursor: "pointer",
     boxShadow: "0 4px 15px rgba(0,0,0,0.06)",
   },
+  loyaltySection: {
+    background: "white",
+    border: "1px solid #e5e7eb",
+    borderRadius: 16,
+    padding: 25,
+    marginBottom: 35,
+  },
+  loyaltyHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 20,
+  },
+  eyebrow: {
+    color: "#2563eb",
+    fontSize: 12,
+    fontWeight: 800,
+    letterSpacing: 1.5,
+  },
+  rewardPercent: {
+    background: "#eff6ff",
+    color: "#1d4ed8",
+    borderRadius: 12,
+    padding: 15,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    minWidth: 110,
+  },
+  stats: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+    gap: 12,
+    marginTop: 25,
+  },
+  stat: {
+    background: "#f8fafc",
+    border: "1px solid #e5e7eb",
+    borderRadius: 10,
+    padding: 16,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+  },
+  progressTrack: {
+    height: 12,
+    background: "#e5e7eb",
+    borderRadius: 20,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    background: "#2563eb",
+    borderRadius: 20,
+    transition: "width 0.3s ease",
+  },
+  rewardTiers: {
+    display: "grid",
+    gridTemplateColumns: "repeat(3, 1fr)",
+    gap: 10,
+    marginTop: 22,
+  },
   booking: {
     background: "white",
     border: "1px solid #e5e7eb",
-    borderRadius: "12px",
-    padding: "20px",
-    marginBottom: "12px",
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 12,
   },
-  detail: {
-    color: "#666",
-    fontSize: "14px",
-    margin: "8px 0",
-  },
+  voucherPercent: { color: "#1d4ed8", fontSize: 22 },
   empty: {
-    padding: "22px",
+    padding: 22,
     background: "white",
-    borderRadius: "10px",
+    borderRadius: 10,
     color: "#666",
   },
   primary: {
@@ -1019,215 +968,45 @@ const styles: Record<string, React.CSSProperties> = {
     background: "#111827",
     color: "white",
     border: "none",
-    borderRadius: "8px",
+    borderRadius: 8,
     cursor: "pointer",
     fontWeight: 600,
   },
-  reviewed: {
-    color: "#15803d",
-    fontWeight: 600,
-  },
-  waiting: {
-    color: "#777",
-    fontSize: "14px",
-  },
   reviewForm: {
-    padding: "25px",
+    padding: 25,
     background: "white",
-    borderRadius: "12px",
-    marginBottom: "30px",
+    borderRadius: 12,
+    marginBottom: 30,
   },
-  label: {
-    display: "block",
-    fontWeight: 600,
-    margin: "16px 0 8px",
-  },
-  stars: {
-    display: "flex",
-    gap: "8px",
-  },
+  label: { display: "block", fontWeight: 600, margin: "16px 0 8px" },
+  stars: { display: "flex", gap: 8 },
   star: {
     border: "none",
     background: "none",
-    fontSize: "34px",
+    fontSize: 34,
     cursor: "pointer",
   },
   textarea: {
     width: "100%",
-    padding: "12px",
+    padding: 12,
     border: "1px solid #ccc",
-    borderRadius: "8px",
+    borderRadius: 8,
     resize: "vertical",
-    marginBottom: "15px",
+    marginBottom: 15,
   },
   cancel: {
-    marginLeft: "10px",
+    marginLeft: 10,
     padding: "12px 18px",
     background: "white",
     border: "1px solid #ddd",
-    borderRadius: "8px",
+    borderRadius: 8,
     cursor: "pointer",
   },
   error: {
     color: "#b00020",
     background: "#fff0f0",
-    padding: "12px",
-    borderRadius: "8px",
+    padding: 12,
+    borderRadius: 8,
   },
-  success: {
-    color: "#15803d",
-    marginBottom: "20px",
-  },
-  loyaltySection: {
-    background: "white",
-    border: "1px solid #e5e7eb",
-    borderRadius: "16px",
-    padding: "25px",
-    marginBottom: "35px",
-    boxShadow: "0 4px 15px rgba(0,0,0,0.04)",
-  },
-  loyaltyHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: "20px",
-  },
-  loyaltyEyebrow: {
-    color: "#2563eb",
-    fontSize: "12px",
-    fontWeight: 800,
-    letterSpacing: "1.5px",
-    margin: "0 0 8px",
-  },
-  loyaltyTitle: {
-    fontSize: "25px",
-    margin: "0 0 8px",
-  },
-  loyaltyDescription: {
-    color: "#666",
-    maxWidth: "550px",
-    lineHeight: 1.6,
-  },
-  rewardPercent: {
-    background: "#eff6ff",
-    color: "#1d4ed8",
-    borderRadius: "12px",
-    padding: "15px 25px",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    minWidth: "110px",
-  },
-  loyaltyStats: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
-    gap: "12px",
-    marginTop: "25px",
-  },
-  loyaltyStat: {
-    background: "#f8fafc",
-    borderRadius: "10px",
-    padding: "16px",
-    display: "flex",
-    flexDirection: "column",
-    gap: "6px",
-  },
-  progressArea: {
-    marginTop: "25px",
-  },
-  progressLabels: {
-    display: "flex",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: "8px",
-    fontSize: "14px",
-    marginBottom: "10px",
-  },
-  progressTrack: {
-    height: "12px",
-    background: "#e5e7eb",
-    borderRadius: "20px",
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    background: "#2563eb",
-    borderRadius: "20px",
-    transition: "width 0.3s ease",
-  },
-  rewardTiers: {
-    display: "grid",
-    gridTemplateColumns: "repeat(3, 1fr)",
-    gap: "10px",
-    marginTop: "22px",
-  },
-  rewardTier: {
-    background: "#f8fafc",
-    border: "1px solid #e5e7eb",
-    borderRadius: "10px",
-    padding: "14px 8px",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: "5px",
-  },
-  voucherSection: {
-    marginTop: "25px",
-  },
-  voucherHeading: {
-    fontSize: "17px",
-    marginBottom: "12px",
-  },
-  noVoucher: {
-    background: "#f8fafc",
-    borderRadius: "10px",
-    padding: "16px",
-    color: "#555",
-  },
-  voucherHint: {
-    color: "#777",
-    fontSize: "13px",
-    margin: "8px 0 0",
-  },
-  voucher: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: "12px",
-    border: "1px solid #bfdbfe",
-    background: "#eff6ff",
-    padding: "16px",
-    borderRadius: "10px",
-    marginBottom: "10px",
-  },
-  voucherPercent: {
-    color: "#1d4ed8",
-    fontSize: "22px",
-  },
-  voucherText: {
-    color: "#444",
-    fontSize: "14px",
-    margin: "6px 0",
-  },
-  voucherExpiry: {
-    color: "#666",
-    fontSize: "12px",
-    margin: 0,
-  },
-  availableLabel: {
-    color: "#15803d",
-    background: "#dcfce7",
-    padding: "6px 10px",
-    borderRadius: "20px",
-    fontSize: "12px",
-    fontWeight: 700,
-  },
-  loyaltyNote: {
-    color: "#777",
-    fontSize: "12px",
-    lineHeight: 1.6,
-    marginTop: "22px",
-  },
+  success: { color: "#15803d", marginBottom: 20 },
 };
