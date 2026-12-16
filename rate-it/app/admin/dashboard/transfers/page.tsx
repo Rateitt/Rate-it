@@ -22,6 +22,7 @@ type TransferService = {
   max_passengers: number | null;
   price: number | null;
   currency: string | null;
+  country: string | null;
   status: string | null;
   verification_status: string | null;
   verification_notes: string | null;
@@ -67,13 +68,11 @@ export default function AirportTransfersManagementPage() {
         const { data, error } = await supabase
           .from("transfer_services")
           .select(
-            "id, provider_id, service_name, description, airport_name, pickup_location, dropoff_location, vehicle_type, max_passengers, price, currency, status, verification_status, verification_notes, verified_at, created_at, updated_at"
+            "id, provider_id, service_name, description, airport_name, pickup_location, dropoff_location, vehicle_type, max_passengers, price, currency, country, status, verification_status, verification_notes, verified_at, created_at, updated_at"
           )
           .order("created_at", { ascending: false });
 
-        if (error) {
-          throw error;
-        }
+        if (error) throw error;
 
         if (active) {
           setServices((data ?? []) as TransferService[]);
@@ -112,6 +111,8 @@ export default function AirportTransfersManagementPage() {
         service.pickup_location,
         service.dropoff_location,
         service.vehicle_type,
+        service.country,
+        service.currency,
         service.status,
         service.verification_status,
         service.provider_id,
@@ -196,7 +197,7 @@ export default function AirportTransfersManagementPage() {
             type="text"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search service, airport, location, vehicle, status or ID..."
+            placeholder="Search country, service, airport, location, vehicle, status or ID..."
             className="w-full border rounded-lg px-4 py-3"
           />
         </div>
@@ -248,6 +249,8 @@ export default function AirportTransfersManagementPage() {
                           </div>
 
                           <p className="text-gray-600 mt-1">
+                            {service.country || "Country not specified"}
+                            {" · "}
                             {service.airport_name || "Airport not specified"}
                             {" · "}
                             {service.vehicle_type || "Vehicle not specified"}
@@ -297,6 +300,11 @@ export default function AirportTransfersManagementPage() {
                         <p>
                           <strong>Provider ID:</strong>{" "}
                           {service.provider_id || "Not available"}
+                        </p>
+
+                        <p>
+                          <strong>Country:</strong>{" "}
+                          {service.country || "Not specified"}
                         </p>
 
                         <p>
