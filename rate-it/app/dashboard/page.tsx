@@ -245,6 +245,56 @@ export default function CustomerDashboardPage() {
     void loadCustomer();
   }, [loadCustomer]);
 
+  // Automatically update the unread message count.
+  useEffect(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    async function subscribeToMessages() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!active || !user) return;
+
+      channel = supabase
+        .channel(`customer-dashboard-messages-${user.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "messages",
+            filter: `receiver_id=eq.${user.id}`,
+          },
+          async () => {
+            const { count, error: countError } = await supabase
+              .from("messages")
+              .select("id", { count: "exact", head: true })
+              .eq("receiver_id", user.id)
+              .eq("is_read", false);
+
+            if (!active) return;
+
+            if (!countError) {
+              setUnreadMessageCount(count || 0);
+            }
+          }
+        )
+        .subscribe();
+    }
+
+    void subscribeToMessages();
+
+    return () => {
+      active = false;
+
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
+    };
+  }, []);
+
   function serviceName(type: string) {
     const names: Record<string, string> = {
       hotel: "Hotel",
