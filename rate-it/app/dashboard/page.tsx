@@ -440,6 +440,13 @@ export default function CustomerDashboardPage() {
             </button>
 
             <button
+              onClick={() => router.push("/customer/account")}
+              style={styles.notificationButton}
+            >
+              👤 My Account
+            </button>
+
+            <button
               onClick={() =>
                 document.getElementById("notifications")?.scrollIntoView({
                   behavior: "smooth",
