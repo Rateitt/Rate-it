@@ -10,6 +10,14 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 );
 
+const COUNTRIES = [
+  "Uganda",
+  "Kenya",
+  "Tanzania",
+  "Rwanda",
+  "Ethiopia",
+];
+
 type Provider = {
   id: string;
   user_id: string;
@@ -19,6 +27,7 @@ type Provider = {
   phone: string;
   email: string;
   business_address: string;
+  country: string;
   verification_status: string;
   verification_notes: string;
   verified_at: string | null;
@@ -98,13 +107,25 @@ export default function ProviderAccountsPage() {
 
   const verifiedCount = providers.filter(
     (provider) =>
-      (provider.verification_status || "").toLowerCase() === "verified"
+      ["verified", "approved"].includes(
+        (provider.verification_status || "").toLowerCase()
+      )
   ).length;
 
   const pendingCount = providers.filter(
     (provider) =>
-      (provider.verification_status || "").toLowerCase() === "pending"
+      ["pending", "under_review"].includes(
+        (provider.verification_status || "").toLowerCase()
+      )
   ).length;
+
+  const countryCounts = COUNTRIES.map((country) => ({
+    country,
+    count: providers.filter(
+      (provider) =>
+        (provider.country || "").toLowerCase() === country.toLowerCase()
+    ).length,
+  }));
 
   const formatDate = (value: string | null) => {
     if (!value) return "—";
@@ -153,7 +174,7 @@ export default function ProviderAccountsPage() {
 
         <p>
           View registered hotels, property, car rental and airport transfer
-          providers.
+          providers across East Africa.
         </p>
       </header>
 
@@ -175,12 +196,23 @@ export default function ProviderAccountsPage() {
       </section>
 
       <section className="content">
+        <h2>Providers by Country</h2>
+
+        <div className="country-grid">
+          {countryCounts.map(({ country, count }) => (
+            <div className="country-card" key={country}>
+              <span>{country}</span>
+              <strong>{count}</strong>
+            </div>
+          ))}
+        </div>
+
         <h2>Registered Provider Accounts</h2>
 
         <input
           type="search"
           className="search"
-          placeholder="Search business name, provider type, email, phone or status..."
+          placeholder="Search country, business name, provider type, email, phone or status..."
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -208,6 +240,10 @@ export default function ProviderAccountsPage() {
 
                   <p className="provider-type">
                     {provider.provider_type || "Provider type not specified"}
+                  </p>
+
+                  <p className="country-label">
+                    {provider.country || "Country not specified"}
                   </p>
                 </div>
 
@@ -254,6 +290,7 @@ export default function ProviderAccountsPage() {
                   <p><strong>User ID:</strong> {provider.user_id}</p>
                   <p><strong>Business Name:</strong> {provider.business_name || "—"}</p>
                   <p><strong>Provider Type:</strong> {provider.provider_type || "—"}</p>
+                  <p><strong>Country:</strong> {provider.country || "Not specified"}</p>
                   <p><strong>Contact Name:</strong> {provider.contact_name || "—"}</p>
                   <p><strong>Phone:</strong> {provider.phone || "—"}</p>
                   <p><strong>Email:</strong> {provider.email || "—"}</p>
@@ -307,21 +344,24 @@ export default function ProviderAccountsPage() {
           margin-bottom: 25px;
         }
 
-        .summary-card {
+        .summary-card,
+        .country-card {
           background: white;
           padding: 22px;
           border: 1px solid #e3e8f0;
           border-radius: 12px;
         }
 
-        .summary-card span {
+        .summary-card span,
+        .country-card span {
           display: block;
           color: #687386;
           font-size: 14px;
           margin-bottom: 10px;
         }
 
-        .summary-card strong {
+        .summary-card strong,
+        .country-card strong {
           font-size: 28px;
         }
 
@@ -336,6 +376,24 @@ export default function ProviderAccountsPage() {
           font-size: 21px;
           font-weight: 700;
           margin: 0 0 18px;
+        }
+
+        .country-grid {
+          display: grid;
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+          gap: 12px;
+          margin-bottom: 30px;
+        }
+
+        .country-card {
+          padding: 16px;
+        }
+
+        .country-label {
+          color: #2457c5;
+          font-weight: 700;
+          font-size: 13px;
+          margin-top: 7px;
         }
 
         .search {
@@ -457,6 +515,12 @@ export default function ProviderAccountsPage() {
           padding: 15px;
           border-radius: 8px;
           margin-bottom: 15px;
+        }
+
+        @media (max-width: 900px) {
+          .country-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
         }
 
         @media (max-width: 700px) {
