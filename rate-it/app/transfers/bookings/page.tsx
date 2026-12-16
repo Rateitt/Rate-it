@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 type TransferBooking = {
   id: string | number;
   transfer_service_id?: string | number;
+  customer_user_id?: string;
   pickup_date?: string;
   pickup_time?: string;
   pickup_location?: string;
@@ -35,6 +36,8 @@ export default function TransferBookingsPage() {
   const [services, setServices] = useState<TransferService[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cancellingId, setCancellingId] = useState<string | number | null>(null);
+  const [actionMessage, setActionMessage] = useState("");
 
   useEffect(() => {
     async function loadBookings() {
@@ -107,6 +110,57 @@ export default function TransferBookingsPage() {
       .replace(/\b\w/g, (letter) => letter.toUpperCase());
   }
 
+  async function cancelBooking(booking: TransferBooking) {
+    if (booking.status?.toLowerCase() !== "pending") return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this airport transfer booking?"
+    );
+
+    if (!confirmed) return;
+
+    setCancellingId(booking.id);
+    setActionMessage("");
+    setError("");
+
+    const { data: authData, error: authError } =
+      await supabase.auth.getUser();
+
+    if (authError || !authData.user) {
+      setCancellingId(null);
+      router.push("/login");
+      return;
+    }
+
+    const { data, error: updateError } = await supabase
+      .from("transfer_bookings")
+      .update({ status: "cancelled" })
+      .eq("id", booking.id)
+      .eq("customer_user_id", authData.user.id)
+      .eq("status", "pending")
+      .select("id");
+
+    setCancellingId(null);
+
+    if (updateError || !data || data.length === 0) {
+      console.error("Transfer cancellation error:", updateError);
+      setError(
+        "Unable to cancel this booking. It may have already been updated, or your account may not have permission to cancel it."
+      );
+      return;
+    }
+
+    setBookings((current) =>
+      current.map((item) =>
+        String(item.id) === String(booking.id)
+          ? { ...item, status: "cancelled" }
+          : item
+      )
+    );
+
+    setActionMessage("Your transfer booking has been cancelled.");
+  }
+
   return (
     <main className="min-h-screen bg-gray-50">
       <header className="bg-white border-b px-5 py-5">
@@ -127,15 +181,21 @@ export default function TransferBookingsPage() {
         </h1>
 
         <p className="text-gray-500 mb-8">
-          View your airport pickup and transfer reservations.
+          View and manage your airport pickup and transfer reservations.
         </p>
+
+        {actionMessage && (
+          <div className="bg-green-50 text-green-800 p-4 rounded-lg mb-5">
+            {actionMessage}
+          </div>
+        )}
 
         {loading && (
           <p className="text-gray-600">Loading your bookings...</p>
         )}
 
         {error && (
-          <div className="bg-red-50 text-red-700 p-4 rounded-lg">
+          <div className="bg-red-50 text-red-700 p-4 rounded-lg mb-5">
             {error}
           </div>
         )}
@@ -164,6 +224,9 @@ export default function TransferBookingsPage() {
             const service = getServiceDetails(
               booking.transfer_service_id
             );
+
+            const isPending =
+              booking.status?.toLowerCase() === "pending";
 
             return (
               <article
@@ -270,6 +333,21 @@ export default function TransferBookingsPage() {
                     Booking submitted:{" "}
                     {new Date(booking.created_at).toLocaleString()}
                   </p>
+                )}
+
+                {isPending && (
+                  <div className="mt-5 border-t pt-4">
+                    <button
+                      type="button"
+                      onClick={() => cancelBooking(booking)}
+                      disabled={cancellingId === booking.id}
+                      className="bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-semibold"
+                    >
+                      {cancellingId === booking.id
+                        ? "Cancelling..."
+                        : "Cancel booking"}
+                    </button>
+                  </div>
                 )}
               </article>
             );
