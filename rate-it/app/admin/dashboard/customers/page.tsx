@@ -18,6 +18,7 @@ type Customer = {
   created_at: string;
   booking_count: number;
   rating_count: number;
+  booking_countries: string[];
 };
 
 export default function CustomerManagementPage() {
@@ -186,6 +187,7 @@ export default function CustomerManagementPage() {
                     <th className="px-5 py-4">Customer</th>
                     <th className="px-5 py-4">Email</th>
                     <th className="px-5 py-4">Phone</th>
+                    <th className="px-5 py-4">Booking Countries</th>
                     <th className="px-5 py-4">Bookings</th>
                     <th className="px-5 py-4">Ratings</th>
                     <th className="px-5 py-4">Registered</th>
@@ -210,6 +212,25 @@ export default function CustomerManagementPage() {
 
                       <td className="px-5 py-4">
                         {customer.phone || "Not provided"}
+                      </td>
+
+                      <td className="px-5 py-4 min-w-48">
+                        {customer.booking_countries?.length ? (
+                          <div className="flex flex-wrap gap-2">
+                            {customer.booking_countries.map((country) => (
+                              <span
+                                key={country}
+                                className="inline-block bg-blue-50 text-blue-800 border border-blue-100 rounded-full px-3 py-1 text-sm"
+                              >
+                                {country}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-gray-500 text-sm">
+                            No hotel bookings yet
+                          </span>
+                        )}
                       </td>
 
                       <td className="px-5 py-4">
