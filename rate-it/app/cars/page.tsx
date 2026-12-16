@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import SaveButton from "./savebutton";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -435,12 +436,16 @@ export default async function CarsPage({ searchParams }: PageProps) {
                         </p>
                       </div>
 
-                      <a
-                        href={`/cars/${car.id}`}
-                        className="bg-blue-700 text-white rounded-lg px-5 py-3 font-semibold"
-                      >
-                        View car
-                      </a>
+                      <div className="flex items-center gap-2">
+                        <SaveButton carId={String(car.id)} />
+
+                        <a
+                          href={`/cars/${car.id}`}
+                          className="bg-blue-700 text-white rounded-lg px-5 py-3 font-semibold"
+                        >
+                          View car
+                        </a>
+                      </div>
                     </div>
                   </div>
                 </article>
