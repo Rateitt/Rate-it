@@ -868,12 +868,21 @@ export default function ProviderDashboard() {
           </div>
         </div>
 
-        <button
-          onClick={signOut}
-          className="rounded-lg bg-gray-900 px-4 py-2 text-white"
-        >
-          Sign out
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/providers/dashboard/messages"
+            className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
+          >
+            Messages
+          </a>
+
+          <button
+            onClick={signOut}
+            className="rounded-lg bg-gray-900 px-4 py-2 text-white"
+          >
+            Sign out
+          </button>
+        </div>
       </div>
 
       <div className="rounded-xl border p-4">
