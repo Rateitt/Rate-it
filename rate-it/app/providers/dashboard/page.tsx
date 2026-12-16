@@ -115,6 +115,7 @@ export default function ProviderDashboard() {
   const [payouts, setPayouts] = useState<Item[]>([]);
   const [availability, setAvailability] = useState<Item[]>([]);
   const [notifications, setNotifications] = useState<ProviderNotification[]>([]);
+  const [unreadMessageCount, setUnreadMessageCount] = useState(0);
   const [activeTab, setActiveTab] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -231,6 +232,22 @@ export default function ProviderDashboard() {
     );
   }
 
+  async function loadUnreadMessages(userId: string) {
+    const { count, error } = await supabase
+      .from("messages")
+      .select("id", { count: "exact", head: true })
+      .eq("receiver_id", userId)
+      .eq("is_read", false);
+
+    if (error) {
+      console.error("Could not load unread messages:", error.message);
+      setUnreadMessageCount(0);
+      return;
+    }
+
+    setUnreadMessageCount(count || 0);
+  }
+
   async function loadNotifications(userId: string) {
     const { data, error } = await supabase
       .from("provider_notifications")
@@ -322,11 +339,13 @@ export default function ProviderDashboard() {
         setProvider(null);
         setIsHotelOwner(false);
         setNotifications([]);
+        setUnreadMessageCount(0);
         setMessage("Please sign in to access your provider dashboard.");
         return;
       }
 
       await loadNotifications(user.id);
+      await loadUnreadMessages(user.id);
 
       const { data: profile, error: profileError } = await supabase
         .from("providers")
@@ -874,6 +893,11 @@ export default function ProviderDashboard() {
             className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
           >
             Messages
+            {unreadMessageCount > 0 && (
+              <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-red-600 px-2 py-1 text-xs font-bold text-white">
+                {unreadMessageCount}
+              </span>
+            )}
           </a>
 
           <button
