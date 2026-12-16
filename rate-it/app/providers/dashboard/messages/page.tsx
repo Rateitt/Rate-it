@@ -80,7 +80,10 @@ export default function ProviderMessagesPage() {
 
     setSelected((current) => {
       if (!current) return null;
-      return result.find((conversation) => conversation.id === current.id) || null;
+
+      return result.find(
+        (conversation) => conversation.id === current.id
+      ) || null;
     });
   }, []);
 
@@ -100,6 +103,31 @@ export default function ProviderMessagesPage() {
 
     initialize();
   }, [loadMessages]);
+
+  // Automatically receive new customer messages.
+  useEffect(() => {
+    if (!userId) return;
+
+    const channel = supabase
+      .channel(`provider-messages-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `receiver_id=eq.${userId}`,
+        },
+        () => {
+          loadMessages(userId);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, loadMessages]);
 
   async function openConversation(conversation: Conversation) {
     setSelected(conversation);
@@ -133,8 +161,9 @@ export default function ProviderMessagesPage() {
 
     const customerId =
       lastMessage.sender_id === userId
-        ? selected.messages.find((message) => message.sender_id !== userId)
-            ?.sender_id
+        ? selected.messages.find(
+            (message) => message.sender_id !== userId
+          )?.sender_id
         : lastMessage.sender_id;
 
     if (!customerId) {
@@ -194,7 +223,9 @@ export default function ProviderMessagesPage() {
 
         <button
           style={styles.backButton}
-          onClick={() => (window.location.href = "/providers/dashboard")}
+          onClick={() =>
+            (window.location.href = "/providers/dashboard")
+          }
         >
           Back to Dashboard
         </button>
@@ -209,9 +240,7 @@ export default function ProviderMessagesPage() {
           </div>
 
           {conversations.length === 0 && (
-            <p style={styles.empty}>
-              No customer messages yet.
-            </p>
+            <p style={styles.empty}>No customer messages yet.</p>
           )}
 
           {conversations.map((conversation) => (
@@ -261,6 +290,7 @@ export default function ProviderMessagesPage() {
                 <strong>
                   {serviceName(selected.latest.service_type)}
                 </strong>
+
                 <span style={styles.small}>
                   Service ID: {selected.latest.service_id}
                 </span>
@@ -275,19 +305,27 @@ export default function ProviderMessagesPage() {
                       key={message.id}
                       style={{
                         ...styles.messageRow,
-                        justifyContent: own ? "flex-end" : "flex-start",
+                        justifyContent: own
+                          ? "flex-end"
+                          : "flex-start",
                       }}
                     >
                       <div
                         style={{
                           ...styles.bubble,
-                          ...(own ? styles.ownBubble : styles.customerBubble),
+                          ...(own
+                            ? styles.ownBubble
+                            : styles.customerBubble),
                         }}
                       >
-                        <p style={styles.messageText}>{message.message}</p>
+                        <p style={styles.messageText}>
+                          {message.message}
+                        </p>
+
                         <span style={styles.messageTime}>
                           {formatDate(message.created_at)}
                         </span>
+
                         <span style={styles.senderLabel}>
                           {own ? "You" : "Customer"}
                         </span>
