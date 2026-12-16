@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
-import SaveButton from "./savebutton";
+import MessageButton from "./messagebutton";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -41,7 +41,7 @@ export const metadata = {
 
 type Transfer = {
   id: string;
-  provider_id?: string;
+  provider_id?: string | null;
   service_name?: string;
   vehicle_type?: string;
   airport_name?: string;
@@ -127,7 +127,6 @@ export default async function TransfersPage({
     .limit(100);
 
   const services = (data || []) as Transfer[];
-
   const serviceIds = services.map((service) => String(service.id));
 
   let reviews: Review[] = [];
@@ -484,19 +483,20 @@ export default async function TransfersPage({
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <SaveButton transferId={String(service.id)} />
-
-                        <Link
-                          href={`/transfers/book?service=${encodeURIComponent(
-                            String(service.id)
-                          )}`}
-                          className="bg-blue-700 text-white rounded-lg px-5 py-3 font-semibold"
-                        >
-                          Book transfer
-                        </Link>
-                      </div>
+                      <Link
+                        href={`/transfers/book?service=${encodeURIComponent(
+                          String(service.id)
+                        )}`}
+                        className="bg-blue-700 text-white rounded-lg px-5 py-3 font-semibold"
+                      >
+                        Book transfer
+                      </Link>
                     </div>
+
+                    <MessageButton
+                      transferId={String(service.id)}
+                      providerId={service.provider_id || undefined}
+                    />
                   </div>
                 </article>
               );
