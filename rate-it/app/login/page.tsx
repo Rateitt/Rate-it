@@ -18,9 +18,11 @@ export default function CustomerLoginPage() {
     setLoading(true);
     setError("");
 
+    const cleanEmail = email.trim().toLowerCase();
+
     const { data, error: loginError } =
       await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: cleanEmail,
         password,
       });
 
@@ -36,7 +38,31 @@ export default function CustomerLoginPage() {
       return;
     }
 
+    const fullName =
+      data.user.user_metadata?.full_name ||
+      cleanEmail.split("@")[0];
+
+    // Create the customer profile if it was not saved during signup.
+    const { error: customerError } = await supabase
+      .from("customers")
+      .insert({
+        id: data.user.id,
+        full_name: fullName,
+        email: cleanEmail,
+      });
+
+    // PostgreSQL error 23505 means the profile already exists.
+    if (customerError && customerError.code !== "23505") {
+      setLoading(false);
+      setError(
+        `Login succeeded, but your customer profile could not be saved: ${customerError.message}`
+      );
+      return;
+    }
+
+    setLoading(false);
     router.push("/dashboard");
+    router.refresh();
   }
 
   return (
