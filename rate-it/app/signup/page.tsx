@@ -12,22 +12,28 @@ export default function CustomerSignupPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   async function handleSignup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     setLoading(true);
     setError("");
+    setSuccess("");
 
-    const { data, error: signupError } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: {
-          full_name: fullName.trim(),
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    const { data, error: signupError } =
+      await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          data: {
+            full_name: cleanName,
+          },
         },
-      },
-    });
+      });
 
     if (signupError) {
       setLoading(false);
@@ -41,13 +47,26 @@ export default function CustomerSignupPage() {
       return;
     }
 
+    // Email confirmation is required: wait until the customer logs in.
+    if (!data.session) {
+      setLoading(false);
+      setSuccess(
+        "Your account has been created. Please check your email and confirm your address. Then log in to complete your customer profile."
+      );
+      return;
+    }
+
+    // A session exists, so save the profile as the authenticated user.
     const { error: customerError } = await supabase
       .from("customers")
-      .insert({
-        id: data.user.id,
-        full_name: fullName.trim(),
-        email: email.trim(),
-      });
+      .upsert(
+        {
+          id: data.user.id,
+          full_name: cleanName,
+          email: cleanEmail,
+        },
+        { onConflict: "id" }
+      );
 
     if (customerError) {
       setLoading(false);
@@ -59,6 +78,7 @@ export default function CustomerSignupPage() {
 
     setLoading(false);
     router.push("/dashboard");
+    router.refresh();
   }
 
   return (
@@ -90,7 +110,6 @@ export default function CustomerSignupPage() {
 
         <form onSubmit={handleSignup}>
           <label>Full Name</label>
-
           <input
             type="text"
             value={fullName}
@@ -100,7 +119,6 @@ export default function CustomerSignupPage() {
           />
 
           <label>Email</label>
-
           <input
             type="email"
             value={email}
@@ -110,7 +128,6 @@ export default function CustomerSignupPage() {
           />
 
           <label>Password</label>
-
           <input
             type="password"
             value={password}
@@ -130,6 +147,19 @@ export default function CustomerSignupPage() {
               }}
             >
               {error}
+            </p>
+          )}
+
+          {success && (
+            <p
+              style={{
+                color: "#166534",
+                background: "#ecfdf5",
+                padding: "12px",
+                borderRadius: "8px",
+              }}
+            >
+              {success}
             </p>
           )}
 
