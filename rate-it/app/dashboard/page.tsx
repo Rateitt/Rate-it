@@ -245,7 +245,6 @@ export default function CustomerDashboardPage() {
     void loadCustomer();
   }, [loadCustomer]);
 
-  // Automatically update the unread message count.
   useEffect(() => {
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
@@ -490,7 +489,7 @@ export default function CustomerDashboardPage() {
             </button>
 
             <button
-              onClick={() => router.push("/customer/account")}
+              onClick={() => router.push("/customer/saved/account")}
               style={styles.notificationButton}
             >
               👤 My Account
