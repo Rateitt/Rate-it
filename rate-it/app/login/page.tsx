@@ -60,12 +60,7 @@ export default function CustomerLoginPage() {
           boxShadow: "0 8px 30px rgba(0, 0, 0, 0.08)",
         }}
       >
-        <h1
-          style={{
-            textAlign: "center",
-            marginBottom: "8px",
-          }}
-        >
+        <h1 style={{ textAlign: "center", marginBottom: "8px" }}>
           Rate-It
         </h1>
 
@@ -170,12 +165,38 @@ export default function CustomerLoginPage() {
           </button>
         </form>
 
+        <p
+          style={{
+            textAlign: "center",
+            marginTop: "24px",
+            marginBottom: "18px",
+            color: "#555555",
+          }}
+        >
+          Don't have a customer account?
+          <br />
+          <button
+            type="button"
+            onClick={() => router.push("/signup")}
+            style={{
+              border: "none",
+              background: "none",
+              color: "#2563eb",
+              cursor: "pointer",
+              fontWeight: "700",
+              fontSize: "16px",
+              marginTop: "8px",
+            }}
+          >
+            Sign Up
+          </button>
+        </p>
+
         <button
           type="button"
           onClick={() => router.push("/")}
           style={{
             width: "100%",
-            marginTop: "16px",
             padding: "12px",
             border: "1px solid #dddddd",
             borderRadius: "8px",
