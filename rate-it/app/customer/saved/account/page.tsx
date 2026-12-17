@@ -48,11 +48,15 @@ export default function CustomerAccountPage() {
     let fullName = metadata.full_name || metadata.name || "";
     let phone = metadata.phone || "";
 
-    const { data: customer } = await supabase
+    const { data: customer, error: lookupError } = await supabase
       .from("customers")
       .select("full_name, email, phone")
-      .eq("email", user.email)
+      .eq("id", user.id)
       .maybeSingle();
+
+    if (lookupError) {
+      setError(lookupError.message);
+    }
 
     if (customer) {
       fullName = customer.full_name || fullName;
@@ -62,7 +66,7 @@ export default function CustomerAccountPage() {
     setProfile({
       full_name: fullName,
       email: user.email || "",
-      phone,
+      phone: phone,
     });
 
     setLoading(false);
@@ -84,10 +88,19 @@ export default function CustomerAccountPage() {
       return;
     }
 
+    const fullName = profile.full_name.trim();
+    const phone = profile.phone.trim();
+
+    if (!fullName) {
+      setError("Please enter your full name.");
+      setSaving(false);
+      return;
+    }
+
     const { error: metadataError } = await supabase.auth.updateUser({
       data: {
-        full_name: profile.full_name.trim(),
-        phone: profile.phone.trim(),
+        full_name: fullName,
+        phone: phone,
       },
     });
 
@@ -97,32 +110,24 @@ export default function CustomerAccountPage() {
       return;
     }
 
-    const { data: customer, error: lookupError } = await supabase
+    const { error: profileError } = await supabase
       .from("customers")
-      .select("email")
-      .eq("email", user.email)
-      .maybeSingle();
+      .upsert(
+        {
+          id: user.id,
+          full_name: fullName,
+          email: user.email || "",
+          phone: phone,
+        },
+        {
+          onConflict: "id",
+        }
+      );
 
-    if (lookupError) {
-      setError(lookupError.message);
+    if (profileError) {
+      setError(profileError.message);
       setSaving(false);
       return;
-    }
-
-    if (customer) {
-      const { error: updateError } = await supabase
-        .from("customers")
-        .update({
-          full_name: profile.full_name.trim(),
-          phone: profile.phone.trim(),
-        })
-        .eq("email", user.email);
-
-      if (updateError) {
-        setError(updateError.message);
-        setSaving(false);
-        return;
-      }
     }
 
     setMessage("Your account details have been saved.");
@@ -155,7 +160,10 @@ export default function CustomerAccountPage() {
   }
 
   async function logout() {
+    setSaving(true);
+
     await supabase.auth.signOut();
+
     router.replace("/login");
   }
 
@@ -178,6 +186,7 @@ export default function CustomerAccountPage() {
         </button>
 
         <h1 style={styles.heading}>My Account</h1>
+
         <p style={styles.subtitle}>
           Manage your Rate-It customer account.
         </p>
@@ -189,6 +198,7 @@ export default function CustomerAccountPage() {
           <h2 style={styles.sectionTitle}>Personal Information</h2>
 
           <label style={styles.label}>Full Name</label>
+
           <input
             style={styles.input}
             type="text"
@@ -200,6 +210,7 @@ export default function CustomerAccountPage() {
           />
 
           <label style={styles.label}>Email Address</label>
+
           <input
             style={{ ...styles.input, background: "#f1f5f9" }}
             type="email"
@@ -208,6 +219,7 @@ export default function CustomerAccountPage() {
           />
 
           <label style={styles.label}>Phone Number</label>
+
           <input
             style={styles.input}
             type="tel"
@@ -231,6 +243,7 @@ export default function CustomerAccountPage() {
           <h2 style={styles.sectionTitle}>Change Password</h2>
 
           <label style={styles.label}>New Password</label>
+
           <input
             style={styles.input}
             type="password"
@@ -250,6 +263,7 @@ export default function CustomerAccountPage() {
 
         <section style={styles.card}>
           <h2 style={styles.sectionTitle}>Account Access</h2>
+
           <p style={styles.subtitle}>
             Sign out of your Rate-It customer account.
           </p>
