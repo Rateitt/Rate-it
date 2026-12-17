@@ -19,20 +19,74 @@ export default function ProviderLoginPage() {
     setError("");
     setLoading(true);
 
-    const { error: loginError } =
-      await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
+    try {
+      const { data, error: loginError } =
+        await supabase.auth.signInWithPassword({
+          email: email.trim().toLowerCase(),
+          password,
+        });
 
-    if (loginError) {
-      setError(loginError.message);
+      if (loginError) throw loginError;
+
+      if (!data.user) {
+        throw new Error("Login failed. Please try again.");
+      }
+
+      // Check whether this provider already has a profile.
+      const { data: existingProfile, error: lookupError } =
+        await supabase
+          .from("providers")
+          .select("user_id")
+          .eq("user_id", data.user.id)
+          .maybeSingle();
+
+      if (lookupError) throw lookupError;
+
+      // Restore a missing profile using the metadata saved at signup.
+      if (!existingProfile) {
+        const metadata = data.user.user_metadata || {};
+
+        const businessName = metadata.business_name;
+        const providerType = metadata.provider_type;
+
+        if (!businessName || !providerType) {
+          throw new Error(
+            "Your provider profile is missing. Please contact Rate-It support for assistance."
+          );
+        }
+
+        const { error: createError } = await supabase
+          .from("providers")
+          .insert({
+            user_id: data.user.id,
+            business_name: businessName,
+            provider_type: providerType,
+            country: metadata.country || "Uganda",
+            contact_name: metadata.contact_name || "",
+            phone: metadata.phone || "",
+            email: data.user.email || "",
+            business_address: metadata.business_address || "",
+            verification_status: "pending",
+          });
+
+        if (createError) {
+          throw new Error(
+            `Your login succeeded, but your provider profile could not be restored: ${createError.message}`
+          );
+        }
+      }
+
+      router.push("/providers/dashboard");
+      router.refresh();
+    } catch (error: unknown) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Unable to log in. Please try again."
+      );
+    } finally {
       setLoading(false);
-      return;
     }
-
-    router.push("/providers/dashboard");
-    router.refresh();
   }
 
   return (

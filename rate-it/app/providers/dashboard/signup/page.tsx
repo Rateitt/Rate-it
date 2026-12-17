@@ -23,20 +23,26 @@ export default function ProviderSignupPage() {
     setLoading(true);
     setMessage("");
 
-    try {
-      const cleanEmail = email.trim().toLowerCase();
+    const cleanEmail = email.trim().toLowerCase();
 
+    const profile = {
+      business_name: businessName.trim(),
+      provider_type: providerType,
+      country,
+      contact_name: contactName.trim(),
+      phone: phone.trim(),
+      email: cleanEmail,
+      business_address: businessAddress.trim(),
+      verification_status: "pending",
+    };
+
+    try {
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
         options: {
           data: {
-            business_name: businessName.trim(),
-            provider_type: providerType,
-            country,
-            contact_name: contactName.trim(),
-            phone: phone.trim(),
-            business_address: businessAddress.trim(),
+            ...profile,
           },
         },
       });
@@ -44,39 +50,50 @@ export default function ProviderSignupPage() {
       if (error) throw error;
 
       if (!data.user) {
-        throw new Error("Registration could not be completed.");
+        throw new Error("Account creation could not be completed.");
       }
 
+      // When email confirmation is enabled, the profile
+      // will be created after the provider confirms and logs in.
       if (!data.session) {
         setMessage(
-          "Your account has been created. Please confirm your email, then sign in. Your provider profile must be completed after confirmation."
+          "Your provider account has been created. Please check your email, confirm your address, and then log in. Your provider profile will be completed when you log in."
         );
         return;
       }
 
-      const { error: profileError } = await supabase
-        .from("providers")
-        .upsert(
-          {
-            user_id: data.user.id,
-            business_name: businessName.trim(),
-            provider_type: providerType,
-            country,
-            contact_name: contactName.trim(),
-            phone: phone.trim(),
-            email: cleanEmail,
-            business_address: businessAddress.trim(),
-            verification_status: "pending",
-          },
-          { onConflict: "user_id" }
-        );
+      // Save the profile when signup immediately creates a session.
+      const { data: existingProfile, error: lookupError } =
+        await supabase
+          .from("providers")
+          .select("user_id")
+          .eq("user_id", data.user.id)
+          .maybeSingle();
 
-      if (profileError) throw profileError;
+      if (lookupError) throw lookupError;
+
+      if (!existingProfile) {
+        const { error: profileError } = await supabase
+          .from("providers")
+          .insert({
+            user_id: data.user.id,
+            ...profile,
+          });
+
+        if (profileError) {
+          throw new Error(
+            `Your authentication account was created, but your provider profile could not be saved: ${profileError.message}. Please log in again to retry.`
+          );
+        }
+      }
 
       router.push("/providers/dashboard");
+      router.refresh();
     } catch (error: unknown) {
       setMessage(
-        error instanceof Error ? error.message : "Registration failed."
+        error instanceof Error
+          ? error.message
+          : "Registration failed. Please try again."
       );
     } finally {
       setLoading(false);
@@ -96,7 +113,9 @@ export default function ProviderSignupPage() {
 
         <form onSubmit={handleSignup} className="space-y-4">
           <div>
-            <label className="mb-1 block font-medium">Business Name</label>
+            <label className="mb-1 block font-medium">
+              Business Name
+            </label>
             <input
               required
               value={businessName}
@@ -107,12 +126,15 @@ export default function ProviderSignupPage() {
           </div>
 
           <div>
-            <label className="mb-1 block font-medium">Provider Type</label>
+            <label className="mb-1 block font-medium">
+              Provider Type
+            </label>
             <select
               value={providerType}
               onChange={(e) => setProviderType(e.target.value)}
               className="w-full rounded-lg border p-3"
             >
+              <option value="hotel">Hotel</option>
               <option value="property_rental">Property Rental</option>
               <option value="car_rental">Car Rental</option>
               <option value="airport_transfer">Airport Transfer</option>
@@ -136,7 +158,9 @@ export default function ProviderSignupPage() {
           </div>
 
           <div>
-            <label className="mb-1 block font-medium">Contact Person</label>
+            <label className="mb-1 block font-medium">
+              Contact Person
+            </label>
             <input
               required
               value={contactName}
@@ -147,7 +171,9 @@ export default function ProviderSignupPage() {
           </div>
 
           <div>
-            <label className="mb-1 block font-medium">Phone Number</label>
+            <label className="mb-1 block font-medium">
+              Phone Number
+            </label>
             <input
               required
               value={phone}
@@ -158,7 +184,9 @@ export default function ProviderSignupPage() {
           </div>
 
           <div>
-            <label className="mb-1 block font-medium">Email Address</label>
+            <label className="mb-1 block font-medium">
+              Email Address
+            </label>
             <input
               required
               type="email"
@@ -170,7 +198,9 @@ export default function ProviderSignupPage() {
           </div>
 
           <div>
-            <label className="mb-1 block font-medium">Business Address</label>
+            <label className="mb-1 block font-medium">
+              Business Address
+            </label>
             <input
               required
               value={businessAddress}
@@ -186,6 +216,7 @@ export default function ProviderSignupPage() {
               required
               type="password"
               minLength={6}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full rounded-lg border p-3"
