@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 
@@ -14,8 +14,8 @@ type Message = {
   conversation_id: string;
   sender_id: string;
   receiver_id: string;
-  service_type: string;
-  service_id: string;
+  service_type: string | null;
+  service_id: string | null;
   message: string;
   is_read: boolean;
   created_at: string;
@@ -23,394 +23,406 @@ type Message = {
 
 type Conversation = {
   id: string;
+  messages: Message[];
   otherUserId: string;
   serviceType: string;
-  serviceId: string;
-  latestMessage: Message;
-  unreadCount: number;
-};
-
-const serviceNames: Record<string, string> = {
-  hotel: "Hotel",
-  property_rental: "Property Rental",
-  car_rental: "Car Rental",
-  airport_transfer: "Airport Transfer",
 };
 
 export default function CustomerMessagesPage() {
   const router = useRouter();
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   const [userId, setUserId] = useState("");
-  const [messages, setMessages] = useState<Message[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [reply, setReply] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [newMessage, setNewMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
-  const loadMessages = useCallback(async (currentUserId: string) => {
-    const { data, error: messageError } = await supabase
-      .from("messages")
-      .select("*")
-      .or(
-        `sender_id.eq.${currentUserId},receiver_id.eq.${currentUserId}`
-      )
-      .order("created_at", { ascending: true });
+  const loadMessages = useCallback(
+    async (currentUserId: string) => {
+      const { data, error: queryError } = await supabase
+        .from("messages")
+        .select(
+          "id, conversation_id, sender_id, receiver_id, service_type, service_id, message, is_read, created_at"
+        )
+        .or(
+          `sender_id.eq.${currentUserId},receiver_id.eq.${currentUserId}`
+        )
+        .order("created_at", { ascending: true });
 
-    if (messageError) {
-      setError(messageError.message);
-      return;
-    }
-
-    const allMessages = (data || []) as Message[];
-    setMessages(allMessages);
-
-    const grouped = new Map<string, Conversation>();
-
-    for (const item of allMessages) {
-      const otherUserId =
-        item.sender_id === currentUserId
-          ? item.receiver_id
-          : item.sender_id;
-
-      const existing = grouped.get(item.conversation_id);
-
-      if (!existing) {
-        grouped.set(item.conversation_id, {
-          id: item.conversation_id,
-          otherUserId,
-          serviceType: item.service_type,
-          serviceId: item.service_id,
-          latestMessage: item,
-          unreadCount:
-            item.receiver_id === currentUserId && !item.is_read ? 1 : 0,
-        });
-      } else {
-        existing.latestMessage = item;
-
-        if (
-          item.receiver_id === currentUserId &&
-          !item.is_read
-        ) {
-          existing.unreadCount += 1;
-        }
-      }
-    }
-
-    const list = Array.from(grouped.values()).sort(
-      (a, b) =>
-        new Date(b.latestMessage.created_at).getTime() -
-        new Date(a.latestMessage.created_at).getTime()
-    );
-
-    setConversations(list);
-
-    setSelected((current) => {
-      if (current && !grouped.has(current)) {
-        return null;
-      }
-
-      return current;
-    });
-  }, []);
-
-  // Load the customer's account and messages.
-  useEffect(() => {
-    let active = true;
-
-    async function initialize() {
-      const {
-        data: { user },
-        error: authError,
-      } = await supabase.auth.getUser();
-
-      if (!active) return;
-
-      if (authError || !user) {
-        router.replace("/login");
+      if (queryError) {
+        setError(queryError.message);
         return;
       }
 
-      setUserId(user.id);
+      const rows = (data || []) as Message[];
+      const grouped = new Map<string, Message[]>();
 
-      await loadMessages(user.id);
+      rows.forEach((message) => {
+        if (!message.conversation_id) return;
 
-      if (active) {
-        setLoading(false);
+        const existing = grouped.get(message.conversation_id) || [];
+        existing.push(message);
+        grouped.set(message.conversation_id, existing);
+      });
+
+      const result: Conversation[] = [];
+
+      grouped.forEach((messages, id) => {
+        const latest = messages[messages.length - 1];
+        const otherMessage = messages.find(
+          (message) => message.sender_id !== currentUserId
+        );
+
+        result.push({
+          id,
+          messages,
+          otherUserId: otherMessage
+            ? otherMessage.sender_id
+            : latest.receiver_id,
+          serviceType: latest.service_type || "Service",
+        });
+      });
+
+      result.sort((a, b) => {
+        const aDate = new Date(
+          a.messages[a.messages.length - 1].created_at
+        ).getTime();
+        const bDate = new Date(
+          b.messages[b.messages.length - 1].created_at
+        ).getTime();
+
+        return bDate - aDate;
+      });
+
+      setConversations(result);
+
+      setSelectedId((current) => {
+        if (current && result.some((item) => item.id === current)) {
+          return current;
+        }
+        return result[0]?.id || "";
+      });
+
+      setLoading(false);
+    },
+    []
+  );
+
+  useEffect(() => {
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let active = true;
+
+    async function start() {
+      const { data, error: authError } = await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (authError || !data.user) {
+        router.push("/login");
+        return;
       }
+
+      const currentUserId = data.user.id;
+      setUserId(currentUserId);
+
+      await loadMessages(currentUserId);
+
+      if (!active) return;
+
+      channel = supabase
+        .channel("customer-messages-live")
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "messages",
+          },
+          () => {
+            loadMessages(currentUserId);
+          }
+        )
+        .subscribe();
     }
 
-    void initialize();
+    start();
 
     return () => {
       active = false;
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
     };
   }, [router, loadMessages]);
 
-  // Automatically receive provider replies.
-  useEffect(() => {
-    if (!userId) return;
-
-    const channel = supabase
-      .channel(`customer-messages-${userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-          filter: `receiver_id=eq.${userId}`,
-        },
-        () => {
-          void loadMessages(userId);
-        }
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [userId, loadMessages]);
-
   const selectedConversation = conversations.find(
-    (conversation) => conversation.id === selected
+    (conversation) => conversation.id === selectedId
   );
 
-  const conversationMessages = selected
-    ? messages.filter((item) => item.conversation_id === selected)
-    : [];
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [selectedId, selectedConversation?.messages.length]);
 
   async function openConversation(conversation: Conversation) {
-    setSelected(conversation.id);
+    setSelectedId(conversation.id);
     setError("");
+    setSuccess("");
 
-    const unreadIds = messages
+    const unreadIds = conversation.messages
       .filter(
-        (item) =>
-          item.conversation_id === conversation.id &&
-          item.receiver_id === userId &&
-          !item.is_read
+        (message) =>
+          message.receiver_id === userId &&
+          message.sender_id !== userId &&
+          !message.is_read
       )
-      .map((item) => item.id);
+      .map((message) => message.id);
 
     if (unreadIds.length > 0) {
       const { error: updateError } = await supabase
         .from("messages")
         .update({ is_read: true })
-        .in("id", unreadIds);
+        .in("id", unreadIds)
+        .eq("receiver_id", userId);
 
       if (updateError) {
         setError(updateError.message);
-        return;
+      } else {
+        await loadMessages(userId);
       }
-
-      setMessages((current) =>
-        current.map((item) =>
-          unreadIds.includes(item.id)
-            ? { ...item, is_read: true }
-            : item
-        )
-      );
-
-      setConversations((current) =>
-        current.map((item) =>
-          item.id === conversation.id
-            ? { ...item, unreadCount: 0 }
-            : item
-        )
-      );
     }
   }
 
-  async function sendReply() {
-    if (!selectedConversation || !reply.trim() || sending) return;
+  async function sendMessage() {
+    if (!newMessage.trim() || !selectedConversation || sending) return;
+
+    const lastMessage =
+      selectedConversation.messages[
+        selectedConversation.messages.length - 1
+      ];
+
+    const receiverId = selectedConversation.messages
+      .map((message) =>
+        message.sender_id === userId
+          ? message.receiver_id
+          : message.sender_id
+      )
+      .find((id) => id !== userId);
+
+    if (!receiverId) {
+      setError("The recipient for this conversation could not be found.");
+      return;
+    }
 
     setSending(true);
     setError("");
+    setSuccess("");
 
-    const { error: sendError } = await supabase.from("messages").insert({
+    const messageText = newMessage.trim();
+
+    const { error: insertError } = await supabase.from("messages").insert({
       conversation_id: selectedConversation.id,
       sender_id: userId,
-      receiver_id: selectedConversation.otherUserId,
-      service_type: selectedConversation.serviceType,
-      service_id: selectedConversation.serviceId,
-      message: reply.trim(),
+      receiver_id: receiverId,
+      service_type: lastMessage.service_type,
+      service_id: lastMessage.service_id,
+      message: messageText,
+      is_read: false,
     });
 
-    if (sendError) {
-      setError(sendError.message);
+    if (insertError) {
+      setError(insertError.message);
       setSending(false);
       return;
     }
 
-    setReply("");
+    setNewMessage("");
+    setSuccess("Message sent.");
     await loadMessages(userId);
     setSending(false);
   }
 
-  if (loading) {
-    return (
-      <main className="min-h-screen flex items-center justify-center">
-        Loading messages...
-      </main>
-    );
+  function formatDate(value: string) {
+    return new Date(value).toLocaleString([], {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 p-4 md:p-8">
-      <div className="max-w-6xl mx-auto">
-        <header className="flex flex-wrap justify-between items-center gap-4 mb-6">
+    <main className="min-h-screen bg-gray-50 px-4 py-6 text-gray-900">
+      <div className="mx-auto max-w-5xl">
+        <div className="mb-6 flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">
-              Messages
-            </h1>
-            <p className="text-gray-500 mt-1">
-              Your conversations with Rate-It providers.
+            <h1 className="text-2xl font-bold">My Messages</h1>
+            <p className="mt-1 text-sm text-gray-600">
+              Messages with hotels and other service providers.
             </p>
           </div>
 
           <button
             onClick={() => router.push("/dashboard")}
-            className="rounded-lg border bg-white px-5 py-3 font-semibold"
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-100"
           >
-            Back to dashboard
+            Back
           </button>
-        </header>
+        </div>
 
         {error && (
-          <p className="mb-4 rounded-lg bg-red-50 p-3 text-red-700">
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}
-          </p>
+          </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <section className="bg-white rounded-xl border overflow-hidden">
-            <div className="p-4 border-b">
-              <h2 className="font-bold text-lg">Conversations</h2>
-            </div>
+        {success && (
+          <div className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+            {success}
+          </div>
+        )}
 
-            {conversations.length === 0 ? (
-              <div className="p-6 text-center text-gray-500">
-                <p className="font-semibold">No messages yet.</p>
-                <p className="text-sm mt-2">
-                  Your provider conversations will appear here.
-                </p>
+        {loading ? (
+          <div className="rounded-xl bg-white p-8 text-center shadow-sm">
+            Loading messages...
+          </div>
+        ) : conversations.length === 0 ? (
+          <div className="rounded-xl bg-white p-10 text-center shadow-sm">
+            <h2 className="text-lg font-semibold">No messages yet</h2>
+            <p className="mt-2 text-sm text-gray-600">
+              Messages you send to service providers and their replies will
+              appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="grid min-h-[600px] grid-cols-1 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:grid-cols-[280px_1fr]">
+            <aside className="border-b border-gray-200 md:border-b-0 md:border-r">
+              <div className="border-b border-gray-200 p-4">
+                <h2 className="font-semibold">Conversations</h2>
               </div>
-            ) : (
-              conversations.map((conversation) => (
-                <button
-                  key={conversation.id}
-                  onClick={() => void openConversation(conversation)}
-                  className={`w-full text-left p-4 border-b hover:bg-blue-50 ${
-                    selected === conversation.id ? "bg-blue-50" : ""
-                  }`}
-                >
-                  <div className="flex justify-between gap-2">
-                    <strong className="text-sm">
-                      {serviceNames[conversation.serviceType] ||
-                        conversation.serviceType}
-                    </strong>
 
-                    {conversation.unreadCount > 0 && (
-                      <span className="bg-blue-700 text-white rounded-full px-2 py-1 text-xs">
-                        {conversation.unreadCount}
-                      </span>
-                    )}
+              <div className="max-h-[600px] overflow-y-auto">
+                {conversations.map((conversation) => {
+                  const latest =
+                    conversation.messages[
+                      conversation.messages.length - 1
+                    ];
+
+                  const unread = conversation.messages.some(
+                    (message) =>
+                      message.receiver_id === userId &&
+                      !message.is_read
+                  );
+
+                  return (
+                    <button
+                      key={conversation.id}
+                      onClick={() => openConversation(conversation)}
+                      className={`w-full border-b border-gray-100 p-4 text-left hover:bg-gray-50 ${
+                        selectedId === conversation.id ? "bg-blue-50" : ""
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold capitalize">
+                          {conversation.serviceType.replaceAll("_", " ")}
+                        </span>
+                        {unread && (
+                          <span className="h-2.5 w-2.5 rounded-full bg-blue-600" />
+                        )}
+                      </div>
+
+                      <p className="mt-1 truncate text-sm text-gray-600">
+                        {latest.message}
+                      </p>
+
+                      <p className="mt-1 text-xs text-gray-400">
+                        {formatDate(latest.created_at)}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+
+            <section className="flex min-h-[500px] flex-col">
+              {selectedConversation ? (
+                <>
+                  <div className="border-b border-gray-200 p-4">
+                    <h2 className="font-semibold capitalize">
+                      {selectedConversation.serviceType.replaceAll("_", " ")}
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                      Conversation with service provider
+                    </p>
                   </div>
 
-                  <p className="text-xs text-gray-500 mt-1">
-                    Service ID: {conversation.serviceId}
-                  </p>
+                  <div className="flex-1 space-y-4 overflow-y-auto bg-gray-50 p-4">
+                    {selectedConversation.messages.map((message) => {
+                      const isMine = message.sender_id === userId;
 
-                  <p className="text-sm text-gray-600 mt-2 line-clamp-2">
-                    {conversation.latestMessage.message}
-                  </p>
-
-                  <p className="text-xs text-gray-400 mt-2">
-                    {new Date(
-                      conversation.latestMessage.created_at
-                    ).toLocaleString()}
-                  </p>
-                </button>
-              ))
-            )}
-          </section>
-
-          <section className="md:col-span-2 bg-white rounded-xl border flex flex-col min-h-[550px]">
-            {!selectedConversation ? (
-              <div className="flex-1 flex items-center justify-center p-8 text-center text-gray-500">
-                Select a conversation to read your messages.
-              </div>
-            ) : (
-              <>
-                <div className="p-4 border-b">
-                  <h2 className="font-bold text-lg">
-                    {serviceNames[selectedConversation.serviceType] ||
-                      selectedConversation.serviceType}
-                  </h2>
-
-                  <p className="text-sm text-gray-500">
-                    Service ID: {selectedConversation.serviceId}
-                  </p>
-                </div>
-
-                <div className="flex-1 p-4 space-y-4 overflow-y-auto">
-                  {conversationMessages.map((item) => {
-                    const mine = item.sender_id === userId;
-
-                    return (
-                      <div
-                        key={item.id}
-                        className={`flex ${
-                          mine ? "justify-end" : "justify-start"
-                        }`}
-                      >
+                      return (
                         <div
-                          className={`max-w-[85%] rounded-2xl px-4 py-3 ${
-                            mine
-                              ? "bg-blue-700 text-white"
-                              : "bg-gray-100 text-gray-900"
+                          key={message.id}
+                          className={`flex ${
+                            isMine ? "justify-end" : "justify-start"
                           }`}
                         >
-                          <p className="whitespace-pre-wrap break-words">
-                            {item.message}
-                          </p>
-
-                          <p
-                            className={`text-xs mt-2 ${
-                              mine ? "text-blue-100" : "text-gray-400"
+                          <div
+                            className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+                              isMine
+                                ? "bg-blue-600 text-white"
+                                : "border border-gray-200 bg-white text-gray-900"
                             }`}
                           >
-                            {new Date(item.created_at).toLocaleString()}
-                          </p>
+                            <p className="whitespace-pre-wrap break-words text-sm">
+                              {message.message}
+                            </p>
+                            <p
+                              className={`mt-2 text-right text-xs ${
+                                isMine ? "text-blue-100" : "text-gray-400"
+                              }`}
+                            >
+                              {formatDate(message.created_at)}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                    <div ref={bottomRef} />
+                  </div>
 
-                <div className="p-4 border-t">
-                  <textarea
-                    value={reply}
-                    onChange={(event) => setReply(event.target.value)}
-                    placeholder="Write your message..."
-                    rows={3}
-                    className="w-full rounded-lg border p-3 outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-
-                  <button
-                    onClick={sendReply}
-                    disabled={sending || !reply.trim()}
-                    className="mt-3 rounded-lg bg-blue-700 px-6 py-3 font-semibold text-white disabled:opacity-50"
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      sendMessage();
+                    }}
+                    className="flex gap-2 border-t border-gray-200 p-3"
                   >
-                    {sending ? "Sending..." : "Send message"}
-                  </button>
+                    <input
+                      value={newMessage}
+                      onChange={(event) => setNewMessage(event.target.value)}
+                      placeholder="Write a message..."
+                      className="min-w-0 flex-1 rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none focus:border-blue-500"
+                    />
+
+                    <button
+                      type="submit"
+                      disabled={!newMessage.trim() || sending}
+                      className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {sending ? "Sending..." : "Send"}
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <div className="flex flex-1 items-center justify-center p-8 text-center text-gray-500">
+                  Select a conversation to view your messages.
                 </div>
-              </>
-            )}
-          </section>
-        </div>
+              )}
+            </section>
+          </div>
+        )}
       </div>
     </main>
   );
