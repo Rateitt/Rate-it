@@ -252,7 +252,9 @@ export default function CustomerAccountPage() {
   }
 
   function handleChange(
-    event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+    event: ChangeEvent<
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+    >
   ) {
     const { name, value } = event.target;
 
@@ -285,9 +287,20 @@ export default function CustomerAccountPage() {
       if (authError) throw authError;
       if (!user) throw new Error("Please sign in again.");
 
+      const fullName =
+        profile.full_name.trim() ||
+        user.user_metadata?.full_name ||
+        "";
+
+      if (!fullName) {
+        throw new Error("Please enter your full name before saving.");
+      }
+
+      const email = profile.email.trim() || user.email || "";
+
       const { error: metadataError } = await supabase.auth.updateUser({
         data: {
-          full_name: profile.full_name,
+          full_name: fullName,
         },
       });
 
@@ -298,8 +311,8 @@ export default function CustomerAccountPage() {
         .upsert(
           {
             id: user.id,
-            full_name: profile.full_name,
-            email: profile.email,
+            full_name: fullName,
+            email,
             phone: profile.phone,
             date_of_birth: profile.date_of_birth || null,
             gender: profile.gender,
@@ -318,6 +331,12 @@ export default function CustomerAccountPage() {
         );
 
       if (saveError) throw saveError;
+
+      setProfile((previous) => ({
+        ...previous,
+        full_name: fullName,
+        email,
+      }));
 
       setSuccess("Your account details have been saved successfully.");
     } catch (err) {
@@ -360,6 +379,20 @@ export default function CustomerAccountPage() {
       if (authError) throw authError;
       if (!user) throw new Error("Please sign in again.");
 
+      const fullName =
+        profile.full_name.trim() ||
+        user.user_metadata?.full_name ||
+        user.email?.split("@")[0] ||
+        "";
+
+      if (!fullName) {
+        throw new Error(
+          "Please enter your full name in your account before uploading a photo."
+        );
+      }
+
+      const email = profile.email.trim() || user.email || "";
+
       const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
       const filePath = `${user.id}/profile-${Date.now()}.${extension}`;
 
@@ -394,6 +427,8 @@ export default function CustomerAccountPage() {
         .upsert(
           {
             id: user.id,
+            full_name: fullName,
+            email,
             profile_photo_url: photoUrl,
           },
           { onConflict: "id" }
@@ -403,6 +438,8 @@ export default function CustomerAccountPage() {
 
       setProfile((previous) => ({
         ...previous,
+        full_name: fullName,
+        email,
         profile_photo_url: photoUrl,
       }));
 
@@ -453,7 +490,9 @@ export default function CustomerAccountPage() {
         password: currentPassword,
       });
 
-      if (verifyError) throw new Error("Your current password is incorrect.");
+      if (verifyError) {
+        throw new Error("Your current password is incorrect.");
+      }
 
       const { error: updateError } = await supabase.auth.updateUser({
         password: newPassword,
@@ -464,6 +503,7 @@ export default function CustomerAccountPage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+
       setSuccess("Your password has been changed successfully.");
     } catch (err) {
       setError(`Could not change your password: ${getErrorMessage(err)}`);
