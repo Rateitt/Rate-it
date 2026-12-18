@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+} from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -37,8 +43,151 @@ const emptyProfile: CustomerProfile = {
   preferred_currency: "UGX",
   preferred_language: "English",
   email_notifications: true,
-  sms_notifications: true,
+  sms_notifications: false,
 };
+
+const styles: Record<string, CSSProperties> = {
+  page: {
+    minHeight: "100vh",
+    background: "#f5f7fb",
+    padding: "32px 16px",
+    color: "#172033",
+  },
+  container: {
+    maxWidth: "850px",
+    margin: "0 auto",
+  },
+  header: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: "12px",
+    flexWrap: "wrap",
+    marginBottom: "24px",
+  },
+  title: {
+    fontSize: "28px",
+    fontWeight: 800,
+    margin: 0,
+  },
+  subtitle: {
+    color: "#64748b",
+    marginTop: "7px",
+    fontSize: "14px",
+  },
+  card: {
+    background: "#ffffff",
+    borderRadius: "14px",
+    padding: "24px",
+    marginBottom: "20px",
+    border: "1px solid #e5eaf2",
+    boxShadow: "0 3px 12px rgba(15,23,42,0.04)",
+  },
+  sectionTitle: {
+    fontSize: "19px",
+    fontWeight: 750,
+    margin: "0 0 18px",
+  },
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+    gap: "16px",
+  },
+  field: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "7px",
+  },
+  label: {
+    fontSize: "13px",
+    fontWeight: 650,
+    color: "#334155",
+  },
+  input: {
+    width: "100%",
+    boxSizing: "border-box",
+    padding: "12px",
+    border: "1px solid #cbd5e1",
+    borderRadius: "8px",
+    fontSize: "14px",
+    background: "#ffffff",
+    color: "#172033",
+    outlineColor: "#2563eb",
+  },
+  textarea: {
+    width: "100%",
+    boxSizing: "border-box",
+    minHeight: "90px",
+    padding: "12px",
+    border: "1px solid #cbd5e1",
+    borderRadius: "8px",
+    fontSize: "14px",
+    resize: "vertical",
+    fontFamily: "inherit",
+  },
+  primaryButton: {
+    background: "#0f766e",
+    color: "#ffffff",
+    border: 0,
+    borderRadius: "8px",
+    padding: "12px 20px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  secondaryButton: {
+    background: "#ffffff",
+    color: "#334155",
+    border: "1px solid #cbd5e1",
+    borderRadius: "8px",
+    padding: "11px 16px",
+    fontWeight: 650,
+    cursor: "pointer",
+  },
+  dangerButton: {
+    background: "#dc2626",
+    color: "#ffffff",
+    border: 0,
+    borderRadius: "8px",
+    padding: "12px 18px",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  message: {
+    padding: "12px 14px",
+    borderRadius: "8px",
+    marginBottom: "16px",
+    fontSize: "14px",
+    overflowWrap: "anywhere",
+  },
+  photo: {
+    width: "110px",
+    height: "110px",
+    borderRadius: "50%",
+    objectFit: "cover",
+    border: "3px solid #e2e8f0",
+    background: "#f1f5f9",
+  },
+  checkboxRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    marginBottom: "14px",
+    fontSize: "14px",
+  },
+};
+
+function getErrorMessage(error: unknown): string {
+  if (
+    error &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof error.message === "string"
+  ) {
+    return error.message;
+  }
+
+  return String(error);
+}
 
 export default function CustomerAccountPage() {
   const router = useRouter();
@@ -47,97 +196,23 @@ export default function CustomerAccountPage() {
   const [profile, setProfile] = useState<CustomerProfile>(emptyProfile);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState("");
-  const [password, setPassword] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
 
   useEffect(() => {
     loadAccount();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function loadAccount() {
     setLoading(true);
     setError("");
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      router.replace("/login");
-      return;
-    }
-
-    const { data, error: profileError } = await supabase
-      .from("customers")
-      .select("*")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (profileError) {
-      setError(profileError.message);
-      setLoading(false);
-      return;
-    }
-
-    setProfile({
-      ...emptyProfile,
-      ...(data || {}),
-      full_name:
-        data?.full_name || user.user_metadata?.full_name || "",
-      email: user.email || "",
-      phone: data?.phone || user.user_metadata?.phone || "",
-      date_of_birth: data?.date_of_birth || "",
-      profile_photo_url: data?.profile_photo_url || "",
-      email_notifications: data?.email_notifications ?? true,
-      sms_notifications: data?.sms_notifications ?? true,
-    });
-
-    setLoading(false);
-  }
-
-  function updateField(
-    field: keyof CustomerProfile,
-    value: string | boolean
-  ) {
-    setProfile((previous) => ({
-      ...previous,
-      [field]: value,
-    }));
-  }
-
-  async function uploadProfilePhoto(
-    event: ChangeEvent<HTMLInputElement>
-  ) {
-    const file = event.target.files?.[0];
-
-    if (!file) return;
-
-    setError("");
-    setMessage("");
-
-    const allowedTypes = [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-    ];
-
-    if (!allowedTypes.includes(file.type)) {
-      setError("Please select a JPG, PNG or WebP image.");
-      event.target.value = "";
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Your photo must be smaller than 5 MB.");
-      event.target.value = "";
-      return;
-    }
-
-    setUploading(true);
 
     try {
       const {
@@ -145,24 +220,162 @@ export default function CustomerAccountPage() {
         error: authError,
       } = await supabase.auth.getUser();
 
-      if (authError || !user) {
-        throw new Error("Please log in again before uploading a photo.");
+      if (authError) throw authError;
+
+      if (!user) {
+        router.replace("/customer/login");
+        return;
       }
+
+      const { data, error: profileError } = await supabase
+        .from("customers")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (profileError) throw profileError;
+
+      setProfile({
+        ...emptyProfile,
+        ...(data || {}),
+        email: data?.email || user.email || "",
+        full_name:
+          data?.full_name ||
+          user.user_metadata?.full_name ||
+          "",
+      });
+    } catch (err) {
+      setError(`Could not load your account: ${getErrorMessage(err)}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleChange(
+    event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+  ) {
+    const { name, value } = event.target;
+
+    setProfile((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  }
+
+  function handleCheckboxChange(event: ChangeEvent<HTMLInputElement>) {
+    const { name, checked } = event.target;
+
+    setProfile((previous) => ({
+      ...previous,
+      [name]: checked,
+    }));
+  }
+
+  async function saveProfile() {
+    setSaving(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+      if (!user) throw new Error("Please sign in again.");
+
+      const { error: metadataError } = await supabase.auth.updateUser({
+        data: {
+          full_name: profile.full_name,
+        },
+      });
+
+      if (metadataError) throw metadataError;
+
+      const { error: saveError } = await supabase
+        .from("customers")
+        .upsert(
+          {
+            id: user.id,
+            full_name: profile.full_name,
+            email: profile.email,
+            phone: profile.phone,
+            date_of_birth: profile.date_of_birth || null,
+            gender: profile.gender,
+            nationality: profile.nationality,
+            country_of_residence: profile.country_of_residence,
+            alternative_phone: profile.alternative_phone,
+            city: profile.city,
+            residential_address: profile.residential_address,
+            profile_photo_url: profile.profile_photo_url,
+            preferred_currency: profile.preferred_currency,
+            preferred_language: profile.preferred_language,
+            email_notifications: profile.email_notifications,
+            sms_notifications: profile.sms_notifications,
+          },
+          { onConflict: "id" }
+        );
+
+      if (saveError) throw saveError;
+
+      setSuccess("Your account details have been saved successfully.");
+    } catch (err) {
+      setError(`Could not save your account: ${getErrorMessage(err)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function uploadProfilePhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    setError("");
+    setSuccess("");
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setError("Please choose a JPG, PNG or WebP image.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Your profile photo must be smaller than 5 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    setUploadingPhoto(true);
+
+    let stage = "Checking your account";
+
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+      if (!user) throw new Error("Please sign in again.");
 
       const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
       const filePath = `${user.id}/profile-${Date.now()}.${extension}`;
+
+      stage = "Uploading photo to Supabase Storage";
 
       const { error: uploadError } = await supabase.storage
         .from("customer-photos")
         .upload(filePath, file, {
           cacheControl: "3600",
-          upsert: false,
+          upsert: true,
           contentType: file.type,
         });
 
-      if (uploadError) {
-        throw uploadError;
-      }
+      if (uploadError) throw uploadError;
+
+      stage = "Getting the uploaded photo URL";
 
       const { data: publicUrlData } = supabase.storage
         .from("customer-photos")
@@ -170,7 +383,13 @@ export default function CustomerAccountPage() {
 
       const photoUrl = publicUrlData.publicUrl;
 
-      const { error: saveError } = await supabase
+      if (!photoUrl) {
+        throw new Error("Supabase did not return a public photo URL.");
+      }
+
+      stage = "Saving your photo to your customer account";
+
+      const { error: savePhotoError } = await supabase
         .from("customers")
         .upsert(
           {
@@ -180,127 +399,98 @@ export default function CustomerAccountPage() {
           { onConflict: "id" }
         );
 
-      if (saveError) {
-        throw saveError;
-      }
+      if (savePhotoError) throw savePhotoError;
 
       setProfile((previous) => ({
         ...previous,
         profile_photo_url: photoUrl,
       }));
 
-      setMessage("Your profile photo has been uploaded successfully.");
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not upload your profile photo."
-      );
+      setSuccess("Your profile photo has been uploaded successfully.");
+    } catch (err) {
+      setError(`${stage}: ${getErrorMessage(err)}`);
     } finally {
-      setUploading(false);
-      event.target.value = "";
+      setUploadingPhoto(false);
+
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     }
-  }
-
-  async function saveProfile() {
-    setSaving(true);
-    setError("");
-    setMessage("");
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      setError("Please log in again.");
-      setSaving(false);
-      return;
-    }
-
-    const { error: metadataError } = await supabase.auth.updateUser({
-      data: {
-        full_name: profile.full_name,
-        phone: profile.phone,
-      },
-    });
-
-    if (metadataError) {
-      setError(metadataError.message);
-      setSaving(false);
-      return;
-    }
-
-    const { error: saveError } = await supabase
-      .from("customers")
-      .upsert(
-        {
-          id: user.id,
-          full_name: profile.full_name,
-          email: user.email,
-          phone: profile.phone,
-          date_of_birth: profile.date_of_birth || null,
-          gender: profile.gender,
-          nationality: profile.nationality,
-          country_of_residence: profile.country_of_residence,
-          alternative_phone: profile.alternative_phone,
-          city: profile.city,
-          residential_address: profile.residential_address,
-          profile_photo_url: profile.profile_photo_url,
-          preferred_currency: profile.preferred_currency,
-          preferred_language: profile.preferred_language,
-          email_notifications: profile.email_notifications,
-          sms_notifications: profile.sms_notifications,
-        },
-        { onConflict: "id" }
-      );
-
-    if (saveError) {
-      setError(saveError.message);
-    } else {
-      setMessage("Your personal information has been saved.");
-    }
-
-    setSaving(false);
   }
 
   async function changePassword() {
     setError("");
-    setMessage("");
+    setSuccess("");
 
-    if (password.length < 6) {
-      setError("Your password must contain at least 6 characters.");
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setError("Please complete all password fields.");
       return;
     }
 
-    if (password !== confirmPassword) {
-      setError("Your passwords do not match.");
+    if (newPassword.length < 6) {
+      setError("Your new password must contain at least 6 characters.");
       return;
     }
 
-    const { error: passwordError } = await supabase.auth.updateUser({
-      password,
-    });
-
-    if (passwordError) {
-      setError(passwordError.message);
+    if (newPassword !== confirmPassword) {
+      setError("Your new passwords do not match.");
       return;
     }
 
-    setPassword("");
-    setConfirmPassword("");
-    setMessage("Your password has been changed successfully.");
+    setChangingPassword(true);
+
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+      if (!user?.email) throw new Error("Please sign in again.");
+
+      const { error: verifyError } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword,
+      });
+
+      if (verifyError) throw new Error("Your current password is incorrect.");
+
+      const { error: updateError } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+
+      if (updateError) throw updateError;
+
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setSuccess("Your password has been changed successfully.");
+    } catch (err) {
+      setError(`Could not change your password: ${getErrorMessage(err)}`);
+    } finally {
+      setChangingPassword(false);
+    }
   }
 
   async function signOut() {
-    await supabase.auth.signOut();
-    router.replace("/login");
+    setError("");
+
+    const { error: signOutError } = await supabase.auth.signOut();
+
+    if (signOutError) {
+      setError(`Could not sign out: ${signOutError.message}`);
+      return;
+    }
+
+    router.replace("/customer/login");
   }
 
   if (loading) {
     return (
       <main style={styles.page}>
-        <p>Loading your account...</p>
+        <div style={styles.container}>
+          <p>Loading your account...</p>
+        </div>
       </main>
     );
   }
@@ -308,26 +498,62 @@ export default function CustomerAccountPage() {
   return (
     <main style={styles.page}>
       <div style={styles.container}>
-        <button
-          type="button"
-          style={styles.backButton}
-          onClick={() => router.push("/dashboard")}
-        >
-          ← Back to Dashboard
-        </button>
+        <header style={styles.header}>
+          <div>
+            <h1 style={styles.title}>My Account</h1>
+            <p style={styles.subtitle}>
+              Manage your personal details and account settings.
+            </p>
+          </div>
 
-        <h1 style={styles.heading}>My Account</h1>
-        <p style={styles.subtitle}>
-          Manage your personal information and account settings.
-        </p>
+          <button
+            type="button"
+            style={styles.secondaryButton}
+            onClick={() => router.push("/customer/saved")}
+          >
+            Back to Saved
+          </button>
+        </header>
 
-        {message && <div style={styles.success}>{message}</div>}
-        {error && <div style={styles.error}>{error}</div>}
+        {error && (
+          <div
+            role="alert"
+            style={{
+              ...styles.message,
+              background: "#fef2f2",
+              color: "#b91c1c",
+              border: "1px solid #fecaca",
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        {success && (
+          <div
+            role="status"
+            style={{
+              ...styles.message,
+              background: "#ecfdf5",
+              color: "#047857",
+              border: "1px solid #a7f3d0",
+            }}
+          >
+            {success}
+          </div>
+        )}
 
         <section style={styles.card}>
-          <h2 style={styles.sectionHeading}>Profile Photo</h2>
+          <h2 style={styles.sectionTitle}>Profile Photo</h2>
 
-          <div style={styles.photoSection}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "20px",
+              flexWrap: "wrap",
+            }}
+          >
             {profile.profile_photo_url ? (
               <img
                 src={profile.profile_photo_url}
@@ -335,25 +561,23 @@ export default function CustomerAccountPage() {
                 style={styles.photo}
               />
             ) : (
-              <div style={styles.photoPlaceholder}>
-                {profile.full_name
-                  ? profile.full_name.charAt(0).toUpperCase()
-                  : "?"}
+              <div
+                style={{
+                  ...styles.photo,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "34px",
+                  color: "#94a3b8",
+                }}
+              >
+                👤
               </div>
             )}
 
             <div>
-              <button
-                type="button"
-                style={styles.secondaryButton}
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploading}
-              >
-                {uploading ? "Uploading photo..." : "Choose Photo"}
-              </button>
-
-              <p style={styles.helpText}>
-                JPG, PNG or WebP. Maximum size: 5 MB.
+              <p style={{ fontSize: "14px", color: "#64748b" }}>
+                Choose a JPG, PNG or WebP image. Maximum size: 5 MB.
               </p>
 
               <input
@@ -362,112 +586,137 @@ export default function CustomerAccountPage() {
                 accept="image/jpeg,image/png,image/webp"
                 onChange={uploadProfilePhoto}
                 style={{ display: "none" }}
+                id="customer-profile-photo"
               />
+
+              <button
+                type="button"
+                style={styles.primaryButton}
+                disabled={uploadingPhoto}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploadingPhoto ? "Uploading..." : "Choose Profile Photo"}
+              </button>
             </div>
           </div>
         </section>
 
         <section style={styles.card}>
-          <h2 style={styles.sectionHeading}>Personal Information</h2>
+          <h2 style={styles.sectionTitle}>Personal Information</h2>
 
           <div style={styles.grid}>
-            <Field label="Full Name">
+            <label style={styles.field}>
+              <span style={styles.label}>Full Name</span>
               <input
                 style={styles.input}
+                name="full_name"
                 value={profile.full_name}
-                onChange={(e) => updateField("full_name", e.target.value)}
+                onChange={handleChange}
                 placeholder="Your full name"
               />
-            </Field>
+            </label>
 
-            <Field label="Email Address">
+            <label style={styles.field}>
+              <span style={styles.label}>Email Address</span>
               <input
-                style={{ ...styles.input, background: "#f1f5f9" }}
-                value={profile.email}
-                readOnly
-              />
-            </Field>
-
-            <Field label="Date of Birth">
-              <input
-                type="date"
                 style={styles.input}
-                value={profile.date_of_birth}
-                onChange={(e) =>
-                  updateField("date_of_birth", e.target.value)
-                }
+                type="email"
+                name="email"
+                value={profile.email}
+                onChange={handleChange}
+                placeholder="Your email address"
               />
-            </Field>
+            </label>
 
-            <Field label="Gender">
+            <label style={styles.field}>
+              <span style={styles.label}>Phone Number</span>
+              <input
+                style={styles.input}
+                name="phone"
+                value={profile.phone}
+                onChange={handleChange}
+                placeholder="Phone number"
+              />
+            </label>
+
+            <label style={styles.field}>
+              <span style={styles.label}>Alternative Phone</span>
+              <input
+                style={styles.input}
+                name="alternative_phone"
+                value={profile.alternative_phone}
+                onChange={handleChange}
+                placeholder="Alternative phone number"
+              />
+            </label>
+
+            <label style={styles.field}>
+              <span style={styles.label}>Date of Birth</span>
+              <input
+                style={styles.input}
+                type="date"
+                name="date_of_birth"
+                value={profile.date_of_birth}
+                onChange={handleChange}
+              />
+            </label>
+
+            <label style={styles.field}>
+              <span style={styles.label}>Gender</span>
               <select
                 style={styles.input}
+                name="gender"
                 value={profile.gender}
-                onChange={(e) => updateField("gender", e.target.value)}
+                onChange={handleChange}
               >
                 <option value="">Select gender</option>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
+                <option value="Other">Other</option>
                 <option value="Prefer not to say">Prefer not to say</option>
               </select>
-            </Field>
+            </label>
 
-            <Field label="Nationality">
+            <label style={styles.field}>
+              <span style={styles.label}>Nationality</span>
               <input
                 style={styles.input}
+                name="nationality"
                 value={profile.nationality}
-                onChange={(e) => updateField("nationality", e.target.value)}
-                placeholder="Your nationality"
+                onChange={handleChange}
+                placeholder="Nationality"
               />
-            </Field>
+            </label>
 
-            <Field label="Country of Residence">
+            <label style={styles.field}>
+              <span style={styles.label}>Country of Residence</span>
               <input
                 style={styles.input}
+                name="country_of_residence"
                 value={profile.country_of_residence}
-                onChange={(e) =>
-                  updateField("country_of_residence", e.target.value)
-                }
-                placeholder="Country"
+                onChange={handleChange}
+                placeholder="Country of residence"
               />
-            </Field>
+            </label>
 
-            <Field label="Phone Number">
+            <label style={styles.field}>
+              <span style={styles.label}>City</span>
               <input
                 style={styles.input}
-                value={profile.phone}
-                onChange={(e) => updateField("phone", e.target.value)}
-                placeholder="Your phone number"
-              />
-            </Field>
-
-            <Field label="Alternative Phone Number">
-              <input
-                style={styles.input}
-                value={profile.alternative_phone}
-                onChange={(e) =>
-                  updateField("alternative_phone", e.target.value)
-                }
-                placeholder="Alternative phone number"
-              />
-            </Field>
-
-            <Field label="City">
-              <input
-                style={styles.input}
+                name="city"
                 value={profile.city}
-                onChange={(e) => updateField("city", e.target.value)}
-                placeholder="Your city"
+                onChange={handleChange}
+                placeholder="City"
               />
-            </Field>
+            </label>
 
-            <Field label="Preferred Currency">
+            <label style={styles.field}>
+              <span style={styles.label}>Preferred Currency</span>
               <select
                 style={styles.input}
+                name="preferred_currency"
                 value={profile.preferred_currency}
-                onChange={(e) =>
-                  updateField("preferred_currency", e.target.value)
-                }
+                onChange={handleChange}
               >
                 <option value="UGX">UGX - Ugandan Shilling</option>
                 <option value="KES">KES - Kenyan Shilling</option>
@@ -476,303 +725,150 @@ export default function CustomerAccountPage() {
                 <option value="ETB">ETB - Ethiopian Birr</option>
                 <option value="USD">USD - US Dollar</option>
               </select>
-            </Field>
+            </label>
 
-            <Field label="Preferred Language">
+            <label style={styles.field}>
+              <span style={styles.label}>Preferred Language</span>
               <select
                 style={styles.input}
+                name="preferred_language"
                 value={profile.preferred_language}
-                onChange={(e) =>
-                  updateField("preferred_language", e.target.value)
-                }
+                onChange={handleChange}
               >
                 <option value="English">English</option>
                 <option value="Swahili">Swahili</option>
                 <option value="French">French</option>
-                <option value="Amharic">Amharic</option>
               </select>
-            </Field>
-
-            <Field label="Residential Address">
-              <textarea
-                style={styles.textarea}
-                value={profile.residential_address}
-                onChange={(e) =>
-                  updateField("residential_address", e.target.value)
-                }
-                placeholder="Your residential address"
-                rows={3}
-              />
-            </Field>
+            </label>
           </div>
+
+          <label style={{ ...styles.field, marginTop: "16px" }}>
+            <span style={styles.label}>Residential Address</span>
+            <textarea
+              style={styles.textarea}
+              name="residential_address"
+              value={profile.residential_address}
+              onChange={handleChange}
+              placeholder="Your residential address"
+            />
+          </label>
 
           <button
             type="button"
-            style={styles.primaryButton}
-            onClick={saveProfile}
+            style={{ ...styles.primaryButton, marginTop: "20px" }}
             disabled={saving}
+            onClick={saveProfile}
           >
-            {saving ? "Saving..." : "Save Personal Information"}
+            {saving ? "Saving..." : "Save Account Details"}
           </button>
         </section>
 
         <section style={styles.card}>
-          <h2 style={styles.sectionHeading}>Notification Preferences</h2>
+          <h2 style={styles.sectionTitle}>Notification Preferences</h2>
 
-          <label style={styles.checkboxLabel}>
+          <p style={{ color: "#64748b", fontSize: "14px" }}>
+            Choose how you would like to receive notifications from Rate-It.
+            These settings save your preferences; actual email and SMS delivery
+            must be connected separately.
+          </p>
+
+          <label style={styles.checkboxRow}>
             <input
               type="checkbox"
+              name="email_notifications"
               checked={profile.email_notifications}
-              onChange={(e) =>
-                updateField("email_notifications", e.target.checked)
-              }
+              onChange={handleCheckboxChange}
             />
             Receive email notifications
           </label>
 
-          <label style={styles.checkboxLabel}>
+          <label style={styles.checkboxRow}>
             <input
               type="checkbox"
+              name="sms_notifications"
               checked={profile.sms_notifications}
-              onChange={(e) =>
-                updateField("sms_notifications", e.target.checked)
-              }
+              onChange={handleCheckboxChange}
             />
             Receive SMS notifications
           </label>
 
-          <p style={styles.helpText}>
-            These preferences are saved to your account. Actual email and SMS
-            delivery will be connected separately.
-          </p>
-
           <button
             type="button"
             style={styles.primaryButton}
-            onClick={saveProfile}
             disabled={saving}
+            onClick={saveProfile}
           >
             {saving ? "Saving..." : "Save Notification Preferences"}
           </button>
         </section>
 
         <section style={styles.card}>
-          <h2 style={styles.sectionHeading}>Change Password</h2>
+          <h2 style={styles.sectionTitle}>Change Password</h2>
 
-          <Field label="New Password">
-            <input
-              type="password"
-              style={styles.input}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter new password"
-            />
-          </Field>
+          <div style={styles.grid}>
+            <label style={styles.field}>
+              <span style={styles.label}>Current Password</span>
+              <input
+                style={styles.input}
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                placeholder="Current password"
+              />
+            </label>
 
-          <Field label="Confirm New Password">
-            <input
-              type="password"
-              style={styles.input}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Confirm new password"
-            />
-          </Field>
+            <label style={styles.field}>
+              <span style={styles.label}>New Password</span>
+              <input
+                style={styles.input}
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                placeholder="New password"
+              />
+            </label>
+
+            <label style={styles.field}>
+              <span style={styles.label}>Confirm New Password</span>
+              <input
+                style={styles.input}
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                placeholder="Confirm new password"
+              />
+            </label>
+          </div>
 
           <button
             type="button"
-            style={styles.primaryButton}
+            style={{ ...styles.primaryButton, marginTop: "18px" }}
+            disabled={changingPassword}
             onClick={changePassword}
           >
-            Change Password
+            {changingPassword ? "Changing Password..." : "Update Password"}
           </button>
         </section>
 
-        <button
-          type="button"
-          style={styles.signOutButton}
-          onClick={signOut}
-        >
-          Sign Out
-        </button>
+        <section style={styles.card}>
+          <h2 style={styles.sectionTitle}>Sign Out</h2>
+
+          <p style={{ color: "#64748b", fontSize: "14px" }}>
+            Sign out of your Rate-It customer account on this device.
+          </p>
+
+          <button
+            type="button"
+            style={styles.dangerButton}
+            onClick={signOut}
+          >
+            Sign Out
+          </button>
+        </section>
       </div>
     </main>
   );
 }
-
-function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div style={styles.field}>
-      <label style={styles.label}>{label}</label>
-      {children}
-    </div>
-  );
-}
-
-const styles: Record<string, CSSProperties> = {
-  page: {
-    minHeight: "100vh",
-    background: "#f8fafc",
-    padding: "30px 16px",
-    color: "#172033",
-  },
-  container: {
-    maxWidth: "850px",
-    margin: "0 auto",
-  },
-  backButton: {
-    border: "none",
-    background: "transparent",
-    color: "#2563eb",
-    cursor: "pointer",
-    fontSize: "15px",
-    marginBottom: "20px",
-  },
-  heading: {
-    fontSize: "30px",
-    fontWeight: 700,
-    margin: "0 0 8px",
-  },
-  subtitle: {
-    color: "#64748b",
-    marginBottom: "25px",
-  },
-  card: {
-    background: "#ffffff",
-    border: "1px solid #e2e8f0",
-    borderRadius: "12px",
-    padding: "24px",
-    marginBottom: "20px",
-  },
-  sectionHeading: {
-    fontSize: "20px",
-    fontWeight: 700,
-    margin: "0 0 20px",
-  },
-  photoSection: {
-    display: "flex",
-    alignItems: "center",
-    gap: "20px",
-    flexWrap: "wrap",
-  },
-  photo: {
-    width: "105px",
-    height: "105px",
-    borderRadius: "50%",
-    objectFit: "cover",
-    border: "3px solid #e2e8f0",
-  },
-  photoPlaceholder: {
-    width: "105px",
-    height: "105px",
-    borderRadius: "50%",
-    background: "#dbeafe",
-    color: "#1d4ed8",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: "38px",
-    fontWeight: 700,
-  },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
-    gap: "18px",
-  },
-  field: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "7px",
-    marginBottom: "16px",
-  },
-  label: {
-    fontSize: "14px",
-    fontWeight: 600,
-    color: "#334155",
-  },
-  input: {
-    width: "100%",
-    boxSizing: "border-box",
-    padding: "12px",
-    border: "1px solid #cbd5e1",
-    borderRadius: "7px",
-    fontSize: "15px",
-    background: "#ffffff",
-    color: "#172033",
-  },
-  textarea: {
-    width: "100%",
-    boxSizing: "border-box",
-    padding: "12px",
-    border: "1px solid #cbd5e1",
-    borderRadius: "7px",
-    fontSize: "15px",
-    resize: "vertical",
-    background: "#ffffff",
-    color: "#172033",
-  },
-  primaryButton: {
-    background: "#2563eb",
-    color: "#ffffff",
-    border: "none",
-    padding: "12px 20px",
-    borderRadius: "7px",
-    fontSize: "15px",
-    fontWeight: 600,
-    cursor: "pointer",
-    marginTop: "10px",
-  },
-  secondaryButton: {
-    background: "#e2e8f0",
-    color: "#172033",
-    border: "none",
-    padding: "11px 18px",
-    borderRadius: "7px",
-    fontSize: "14px",
-    fontWeight: 600,
-    cursor: "pointer",
-  },
-  checkboxLabel: {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-    marginBottom: "15px",
-    fontSize: "15px",
-  },
-  helpText: {
-    color: "#64748b",
-    fontSize: "13px",
-    marginTop: "8px",
-  },
-  success: {
-    background: "#dcfce7",
-    color: "#166534",
-    padding: "13px",
-    borderRadius: "7px",
-    marginBottom: "18px",
-  },
-  error: {
-    background: "#fee2e2",
-    color: "#991b1b",
-    padding: "13px",
-    borderRadius: "7px",
-    marginBottom: "18px",
-  },
-  signOutButton: {
-    background: "#ffffff",
-    color: "#dc2626",
-    border: "1px solid #fecaca",
-    padding: "12px 20px",
-    borderRadius: "7px",
-    fontSize: "15px",
-    fontWeight: 600,
-    cursor: "pointer",
-    marginBottom: "30px",
-  },
-};
