@@ -41,76 +41,75 @@ export default function CustomerMessagesPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const loadMessages = useCallback(
-    async (currentUserId: string) => {
-      const { data, error: queryError } = await supabase
-        .from("messages")
-        .select(
-          "id, conversation_id, sender_id, receiver_id, service_type, service_id, message, is_read, created_at"
-        )
-        .or(
-          `sender_id.eq.${currentUserId},receiver_id.eq.${currentUserId}`
-        )
-        .order("created_at", { ascending: true });
+  const loadMessages = useCallback(async (currentUserId: string) => {
+    const { data, error: queryError } = await supabase
+      .from("messages")
+      .select(
+        "id, conversation_id, sender_id, receiver_id, service_type, service_id, message, is_read, created_at"
+      )
+      .or(
+        `sender_id.eq.${currentUserId},receiver_id.eq.${currentUserId}`
+      )
+      .order("created_at", { ascending: true });
 
-      if (queryError) {
-        setError(queryError.message);
-        return;
-      }
-
-      const rows = (data || []) as Message[];
-      const grouped = new Map<string, Message[]>();
-
-      rows.forEach((message) => {
-        if (!message.conversation_id) return;
-
-        const existing = grouped.get(message.conversation_id) || [];
-        existing.push(message);
-        grouped.set(message.conversation_id, existing);
-      });
-
-      const result: Conversation[] = [];
-
-      grouped.forEach((messages, id) => {
-        const latest = messages[messages.length - 1];
-        const otherMessage = messages.find(
-          (message) => message.sender_id !== currentUserId
-        );
-
-        result.push({
-          id,
-          messages,
-          otherUserId: otherMessage
-            ? otherMessage.sender_id
-            : latest.receiver_id,
-          serviceType: latest.service_type || "Service",
-        });
-      });
-
-      result.sort((a, b) => {
-        const aDate = new Date(
-          a.messages[a.messages.length - 1].created_at
-        ).getTime();
-        const bDate = new Date(
-          b.messages[b.messages.length - 1].created_at
-        ).getTime();
-
-        return bDate - aDate;
-      });
-
-      setConversations(result);
-
-      setSelectedId((current) => {
-        if (current && result.some((item) => item.id === current)) {
-          return current;
-        }
-        return result[0]?.id || "";
-      });
-
+    if (queryError) {
+      setError(queryError.message);
       setLoading(false);
-    },
-    []
-  );
+      return;
+    }
+
+    const rows = (data || []) as Message[];
+    const grouped = new Map<string, Message[]>();
+
+    rows.forEach((message) => {
+      if (!message.conversation_id) return;
+
+      const existing = grouped.get(message.conversation_id) || [];
+      existing.push(message);
+      grouped.set(message.conversation_id, existing);
+    });
+
+    const result: Conversation[] = [];
+
+    grouped.forEach((messages, id) => {
+      const latest = messages[messages.length - 1];
+      const otherMessage = messages.find(
+        (message) => message.sender_id !== currentUserId
+      );
+
+      result.push({
+        id,
+        messages,
+        otherUserId: otherMessage
+          ? otherMessage.sender_id
+          : latest.receiver_id,
+        serviceType: latest.service_type || "Service",
+      });
+    });
+
+    result.sort((a, b) => {
+      const aDate = new Date(
+        a.messages[a.messages.length - 1].created_at
+      ).getTime();
+
+      const bDate = new Date(
+        b.messages[b.messages.length - 1].created_at
+      ).getTime();
+
+      return bDate - aDate;
+    });
+
+    setConversations(result);
+
+    setSelectedId((current) => {
+      if (current && result.some((item) => item.id === current)) {
+        return current;
+      }
+      return result[0]?.id || "";
+    });
+
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
@@ -166,6 +165,17 @@ export default function CustomerMessagesPage() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [selectedId, selectedConversation?.messages.length]);
+
+  function providerLabel(serviceType: string) {
+    const type = serviceType.toLowerCase().replaceAll("_", " ");
+
+    if (type.includes("hotel")) return "Hotel";
+    if (type.includes("property")) return "Property provider";
+    if (type.includes("car")) return "Car provider";
+    if (type.includes("transfer")) return "Transfer provider";
+
+    return "Service provider";
+  }
 
   async function openConversation(conversation: Conversation) {
     setSelectedId(conversation.id);
@@ -241,6 +251,7 @@ export default function CustomerMessagesPage() {
 
     setNewMessage("");
     setSuccess("Message sent.");
+
     await loadMessages(userId);
     setSending(false);
   }
@@ -315,6 +326,11 @@ export default function CustomerMessagesPage() {
                       !message.is_read
                   );
 
+                  const senderLabel =
+                    latest.sender_id === userId
+                      ? "You"
+                      : providerLabel(conversation.serviceType);
+
                   return (
                     <button
                       key={conversation.id}
@@ -327,12 +343,14 @@ export default function CustomerMessagesPage() {
                         <span className="font-semibold capitalize">
                           {conversation.serviceType.replaceAll("_", " ")}
                         </span>
+
                         {unread && (
                           <span className="h-2.5 w-2.5 rounded-full bg-blue-600" />
                         )}
                       </div>
 
                       <p className="mt-1 truncate text-sm text-gray-600">
+                        <span className="font-semibold">{senderLabel}:</span>{" "}
                         {latest.message}
                       </p>
 
@@ -352,6 +370,7 @@ export default function CustomerMessagesPage() {
                     <h2 className="font-semibold capitalize">
                       {selectedConversation.serviceType.replaceAll("_", " ")}
                     </h2>
+
                     <p className="text-xs text-gray-500">
                       Conversation with service provider
                     </p>
@@ -360,6 +379,10 @@ export default function CustomerMessagesPage() {
                   <div className="flex-1 space-y-4 overflow-y-auto bg-gray-50 p-4">
                     {selectedConversation.messages.map((message) => {
                       const isMine = message.sender_id === userId;
+
+                      const senderLabel = isMine
+                        ? "You"
+                        : providerLabel(selectedConversation.serviceType);
 
                       return (
                         <div
@@ -375,9 +398,18 @@ export default function CustomerMessagesPage() {
                                 : "border border-gray-200 bg-white text-gray-900"
                             }`}
                           >
+                            <p
+                              className={`mb-1 text-xs font-bold ${
+                                isMine ? "text-blue-100" : "text-gray-500"
+                              }`}
+                            >
+                              {senderLabel}
+                            </p>
+
                             <p className="whitespace-pre-wrap break-words text-sm">
                               {message.message}
                             </p>
+
                             <p
                               className={`mt-2 text-right text-xs ${
                                 isMine ? "text-blue-100" : "text-gray-400"
@@ -389,6 +421,7 @@ export default function CustomerMessagesPage() {
                         </div>
                       );
                     })}
+
                     <div ref={bottomRef} />
                   </div>
 
