@@ -339,7 +339,7 @@ export default function SavedPage() {
           </div>
 
           <Link
-            href="/customer/dashboard"
+            href="/customer/saved/account"
             className="rounded-lg border bg-white px-5 py-3 font-semibold hover:bg-gray-100"
           >
             My Account
