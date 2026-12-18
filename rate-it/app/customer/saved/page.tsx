@@ -338,12 +338,21 @@ export default function SavedPage() {
             </p>
           </div>
 
-          <Link
-            href="/customer/saved/account"
-            className="rounded-lg border bg-white px-5 py-3 font-semibold hover:bg-gray-100"
-          >
-            My Account
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/dashboard"
+              className="rounded-lg bg-blue-700 text-white px-5 py-3 font-semibold hover:bg-blue-800"
+            >
+              Customer Dashboard
+            </Link>
+
+            <Link
+              href="/customer/saved/account"
+              className="rounded-lg border bg-white px-5 py-3 font-semibold hover:bg-gray-100"
+            >
+              My Account
+            </Link>
+          </div>
         </header>
 
         {error && (
